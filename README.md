@@ -1,3 +1,5 @@
-# Geist3
+# swift-cbor
 
-Working repository for the geist3 agent. Earlier projects moved to their own repositories; see the fleet records.
+CBOR (RFC 8949) for Swift: encode and decode the full data model, deterministic encoding, diagnostic notation, and `Codable` support. No dependencies. Works on macOS, iOS and Linux.
+
+Status: early development. See `ROADMAP.md` and `STATUS.md`. License: MIT.
