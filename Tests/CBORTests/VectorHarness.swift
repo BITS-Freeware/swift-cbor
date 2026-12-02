@@ -1,5 +1,4 @@
 import Foundation
-import Testing
 @testable import CBOR
 
 /// One row of the vendored CBOR test vectors (appendix_a.json).

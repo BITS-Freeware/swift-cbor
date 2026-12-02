@@ -1,5 +1,5 @@
 import Foundation
-import Testing
+import XCTest
 @testable import CBOR
 
 /// Runs every vendored CBOR test vector through the decoder and encoder.
@@ -12,8 +12,7 @@ import Testing
 /// against, so nothing is skipped silently. In M0 the decoder and encoder are
 /// stubs, so every vector the test can process is expected to fail; the sets
 /// shrink as M2 (decode) and M3 (encode) land.
-@Suite("Conformance: RFC 8949 Appendix A vectors")
-struct ConformanceTests {
+final class ConformanceTests: XCTestCase {
 
     /// Every vector with a `decoded` value the decoder must produce.
     /// Generated from `appendix_a.json` (57 vectors). The two bignum vectors
@@ -56,23 +55,23 @@ struct ConformanceTests {
         "a0", "a26161016162820203", "826161a161626163", "a56161614161626142616361436164614461656145"
     ]
 
-    @Test func loadsAllVectors() throws {
+    func testLoadsAllVectors() throws {
         let vectors = try VectorHarness.loadVectors()
-        #expect(vectors.count == 82, "expected 82 vectors, got \(vectors.count)")
+        XCTAssertEqual(vectors.count, 82, "expected 82 vectors, got \(vectors.count)")
         for v in vectors {
-            #expect(!v.hex.isEmpty, "a vector has no hex field")
+            XCTAssertFalse(v.hex.isEmpty, "a vector has no hex field")
         }
     }
 
-    @Test func hexRoundTrip() {
+    func testHexRoundTrip() {
         let samples = ["00", "1818", "1bffffffffffffffff", "64f0908591"]
         for s in samples {
             let bytes = VectorHarness.hexToBytes(s)
-            #expect(VectorHarness.bytesToHex(bytes) == s, "hex round trip failed for \(s)")
+            XCTAssertEqual(VectorHarness.bytesToHex(bytes), s, "hex round trip failed for \(s)")
         }
     }
 
-    @Test func jsonOracleMapsObjectsToMaps() throws {
+    func testJsonOracleMapsObjectsToMaps() throws {
         // A JSON object must map to a CBOR map (keys in order), not an array.
         let v = try ExactJSONParser.parse(#"{"a": 1, "b": [2, 3], "c": null}"#)
         let expected = CBOR.Value.map([
@@ -80,11 +79,11 @@ struct ConformanceTests {
             (key: .text("b"), value: .array([.uint(2), .uint(3)])),
             (key: .text("c"), value: .null)
         ])
-        #expect(v.cborValue == expected)
-        #expect(try ExactJSONParser.parse("{}").cborValue == .map([]))
+        XCTAssertEqual(v.cborValue, expected)
+        XCTAssertEqual(try ExactJSONParser.parse("{}").cborValue, .map([]))
     }
 
-    @Test func decodeVectors() throws {
+    func testDecodeVectors() throws {
         let vectors = try VectorHarness.loadVectors()
         let decoder = Decoder()
         var failures: Set<String> = []
@@ -109,12 +108,12 @@ struct ConformanceTests {
                 failures.insert(v.hex)
             }
         }
-        #expect(failures == Self.expectedDecodeFailures,
-                "decode failures \(failures.sorted()) != expected \(Self.expectedDecodeFailures.sorted())")
-        #expect(unexpectedPasses.isEmpty, "unexpected passes: \(unexpectedPasses)")
+        XCTAssertEqual(failures, Self.expectedDecodeFailures,
+                       "decode failures \(failures.sorted()) != expected \(Self.expectedDecodeFailures.sorted())")
+        XCTAssertTrue(unexpectedPasses.isEmpty, "unexpected passes: \(unexpectedPasses)")
     }
 
-    @Test func encodeVectors() throws {
+    func testEncodeVectors() throws {
         let vectors = try VectorHarness.loadVectors()
         let encoder = Encoder(mode: .preferred)
         var failures: Set<String> = []
@@ -137,8 +136,8 @@ struct ConformanceTests {
                 failures.insert(v.hex)
             }
         }
-        #expect(failures == Self.expectedEncodeFailures,
-                "encode failures \(failures.sorted()) != expected \(Self.expectedEncodeFailures.sorted())")
-        #expect(unexpectedPasses.isEmpty, "unexpected passes: \(unexpectedPasses)")
+        XCTAssertEqual(failures, Self.expectedEncodeFailures,
+                       "encode failures \(failures.sorted()) != expected \(Self.expectedEncodeFailures.sorted())")
+        XCTAssertTrue(unexpectedPasses.isEmpty, "unexpected passes: \(unexpectedPasses)")
     }
 }
