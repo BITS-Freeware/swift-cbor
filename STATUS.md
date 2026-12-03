@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M1
-- **Last done:** M0 — package skeleton, CI, vendored vectors + SOURCE.md, conformance harness. `scripts/check.sh` green locally (5/5) and on CI (`ubuntu-24.04` + `macos-latest`, run 46998373176).
-- **Next step:** M1 — see ROADMAP.
+- **Current milestone:** M2
+- **Last done:** M1 — `CBOR.Value` data model with cross-precision float equality and hashing per RFC 8949 §3.3.2; 36 unit tests covering every major type plus the integer and float edge cases. `scripts/check.sh` green locally (36/36).
+- **Next step:** M2 — decoder. See ROADMAP.
 - **Blocked on:** nothing.
 
 ## Notes
@@ -24,3 +24,4 @@
 - 2026-12-02: pushed M0 (`52793ab`); CI red — macOS Float16 availability + Linux setup-swift unsupported Ubuntu. Fixed: pinned `ubuntu-24.04`, declared platform floors (`689683f`).
 - 2026-12-02: macOS leg green; Linux leg failed on `no such module 'Testing'` (Swift 5.10 has no Swift Testing). Switched tests to XCTest (`bb5428b`).
 - 2026-12-02: CI green on both legs (run 46998373176). M0 done. Moving to M1.
+- 2026-12-02: M1 done — cross-precision float equality/hashing per RFC 8949 §3.3.2 + 36 unit tests (36/36 local). Pushed `717dfa3`; awaiting CI.
