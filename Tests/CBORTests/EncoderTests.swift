@@ -196,6 +196,59 @@ final class EncoderTests: XCTestCase {
         }
     }
 
+    // MARK: - Every non-oracle roundtrip vector encodes to its exact hex
+
+    /// The 19 `roundtrip: true` vectors in `appendix_a.json` that the JSON
+    /// oracle cannot construct (bignums, special floats, simple values, tags,
+    /// empty/short byte strings, integer-keyed maps). The conformance test
+    /// covers the other 47; this test covers these so that *every* roundtrip
+    /// vector is verified to encode to its exact hex (M3 "Done when").
+    func testNonOracleRoundtripVectorsEncodeToExactHex() throws {
+        let enc = Encoder(mode: .preferred)
+        let cases: [(Value, [UInt8])] = [
+            // Bignums: tag 2 / tag 3 with a byte-string payload.
+            (.tag(2, .bytes([0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])),
+             [0xc2, 0x49, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]),
+            (.tag(3, .bytes([0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])),
+             [0xc3, 0x49, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]),
+            // Special floats (half precision).
+            (.half(Float16.infinity), [0xf9, 0x7c, 0x00]),
+            (.half(Float16.nan), [0xf9, 0x7e, 0x00]),
+            (.half(-Float16.infinity), [0xf9, 0xfc, 0x00]),
+            // Simple values and undefined.
+            (.undefined, [0xf7]),
+            (.simple(16), [0xf0]),
+            (.simple(24), [0xf8, 0x18]),
+            (.simple(255), [0xf8, 0xff]),
+            // Tags with various content.
+            (.tag(0, .text("2013-03-21T20:04:00Z")),
+             [0xc0, 0x74, 0x32, 0x30, 0x31, 0x33, 0x2d, 0x30, 0x33, 0x2d, 0x32, 0x31, 0x54, 0x32, 0x30, 0x3a, 0x30, 0x34, 0x3a, 0x30, 0x30, 0x5a]),
+            (.tag(1, .uint(1363896240)), [0xc1, 0x1a, 0x51, 0x4b, 0x67, 0xb0]),
+            (.tag(1, .double(1363896240.5)), [0xc1, 0xfb, 0x41, 0xd4, 0x52, 0xd9, 0xec, 0x20, 0x00, 0x00]),
+            (.tag(23, .bytes([0x01, 0x02, 0x03, 0x04])), [0xd7, 0x44, 0x01, 0x02, 0x03, 0x04]),
+            (.tag(24, .bytes([0x64, 0x49, 0x45, 0x54, 0x46])), [0xd8, 0x18, 0x45, 0x64, 0x49, 0x45, 0x54, 0x46]),
+            (.tag(32, .text("http://www.example.com")),
+             [0xd8, 0x20, 0x76, 0x68, 0x74, 0x74, 0x70, 0x3a, 0x2f, 0x2f, 0x77, 0x77, 0x77, 0x2e, 0x65, 0x78, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x2e, 0x63, 0x6f, 0x6d]),
+            // Byte strings: empty and short.
+            (.bytes([]), [0x40]),
+            (.bytes([0x01, 0x02, 0x03, 0x04]), [0x44, 0x01, 0x02, 0x03, 0x04]),
+            // Map with integer keys.
+            (.map([(key: .uint(1), value: .uint(2)), (key: .uint(3), value: .uint(4))]),
+             [0xa2, 0x01, 0x02, 0x03, 0x04]),
+            // Map with byte-string values.
+            (.map([(key: .text("a"), value: .bytes([0x41])),
+                   (key: .text("b"), value: .bytes([0x42])),
+                   (key: .text("c"), value: .bytes([0x43])),
+                   (key: .text("d"), value: .bytes([0x44])),
+                   (key: .text("e"), value: .bytes([0x45]))]),
+             [0xa5, 0x61, 0x61, 0x41, 0x41, 0x61, 0x62, 0x41, 0x42, 0x61, 0x63, 0x41, 0x43, 0x61, 0x64, 0x41, 0x44, 0x61, 0x65, 0x41, 0x45]),
+        ]
+        for (value, expected) in cases {
+            let out = try enc.encode(value)
+            XCTAssertEqual(out, expected, "encoding of \(value) did not match expected hex")
+        }
+    }
+
     /// Generate a random `Value` using the given RNG. `depth` limits nesting.
     private func randomValue(_ rng: inout SplitMix64, depth: Int) -> Value {
         let choice = rng.next() % 14
