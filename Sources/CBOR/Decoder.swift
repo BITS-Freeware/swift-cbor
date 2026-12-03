@@ -51,13 +51,263 @@ public struct Decoder: Sendable {
     /// - Returns: the decoded value and the offset just past the item.
     /// - Throws: `CBORDecodingError` with the failing byte offset.
     public func decode(_ bytes: [UInt8]) throws -> (value: Value, end: Int) {
-        // M1: data model only. Decoding arrives in M2.
-        _ = bytes
-        throw CBORDecodingError(kind: .truncated, offset: 0)
+        guard bytes.count <= limits.maxInputBytes else {
+            throw CBORDecodingError(kind: .sizeLimitExceeded, offset: 0)
+        }
+        var pos = 0
+        let value = try decodeItem(&pos, bytes, depth: 0)
+        return (value, pos)
     }
 
     /// Decode a single CBOR item from `data`.
     public func decode(_ data: Data) throws -> (value: Value, end: Int) {
         try decode(Array(data))
+    }
+
+    // MARK: - Core decode
+
+    private func decodeItem(_ pos: inout Int, _ bytes: [UInt8], depth: Int) throws -> Value {
+        guard pos < bytes.count else {
+            throw CBORDecodingError(kind: .truncated, offset: pos)
+        }
+        let initial = bytes[pos]
+        let major = initial >> 5
+        let ai = initial & 0x1F
+        pos += 1 // consume the header byte
+
+        switch major {
+        case 0:
+            return .uint(try readUIntPayload(&pos, bytes, ai))
+        case 1:
+            return .negint(try readUIntPayload(&pos, bytes, ai))
+        case 2:
+            return try readByteString(&pos, bytes, ai)
+        case 3:
+            return try readTextString(&pos, bytes, ai)
+        case 4:
+            return try readArray(&pos, bytes, ai, depth: depth)
+        case 5:
+            return try readMap(&pos, bytes, ai, depth: depth)
+        case 6:
+            // Tags are not part of the CBOR data model; skip the tag number
+            // and decode the tagged item.
+            _ = try readUIntPayload(&pos, bytes, ai)
+            return try decodeItem(&pos, bytes, depth: depth)
+        case 7:
+            return try readSimple(&pos, bytes, ai)
+        default:
+            throw CBORDecodingError(kind: .truncated, offset: pos)
+        }
+    }
+
+    // MARK: - Unsigned integer payload
+
+    /// Read the unsigned integer payload that follows a major-type 0/1/6
+    /// header. `pos` points at the first payload byte (or at the next item
+    /// when `ai < 24` and there is no payload).
+    private func readUIntPayload(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> UInt64 {
+        if ai < 24 {
+            return UInt64(ai)
+        }
+        let n = ai - 24
+        let count: Int
+        switch n {
+        case 0: count = 1
+        case 1: count = 2
+        case 2: count = 4
+        case 3: count = 8
+        default:
+            throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
+        }
+        guard pos + count <= bytes.count else {
+            throw CBORDecodingError(kind: .truncated, offset: pos)
+        }
+        var result: UInt64 = 0
+        for i in 0..<count {
+            result = (result << 8) | UInt64(bytes[pos + i])
+        }
+        pos += count
+        return result
+    }
+
+    // MARK: - Byte string
+
+    private func readByteString(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> Value {
+        if ai == 31 {
+            var parts: [UInt8] = []
+            while true {
+                guard pos < bytes.count else {
+                    throw CBORDecodingError(kind: .truncated, offset: pos)
+                }
+                let b = bytes[pos]
+                if b == 0xFF {
+                    pos += 1
+                    break
+                }
+                // Each chunk is a definite-length byte string item.
+                pos += 1 // consume the chunk header byte
+                let chunk = try readDefiniteByteString(&pos, bytes, b & 0x1F)
+                parts.append(contentsOf: chunk)
+            }
+            return .bytes(parts)
+        }
+        let chunk = try readDefiniteByteString(&pos, bytes, ai)
+        return .bytes(chunk)
+    }
+
+    private func readDefiniteByteString(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> [UInt8] {
+        let length = Int(try readUIntPayload(&pos, bytes, ai))
+        guard pos + length <= bytes.count else {
+            throw CBORDecodingError(kind: .lengthPastEnd, offset: pos)
+        }
+        let chunk = Array(bytes[pos..<pos + length])
+        pos += length
+        return chunk
+    }
+
+    // MARK: - Text string
+
+    private func readTextString(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> Value {
+        if ai == 31 {
+            var parts: [UInt8] = []
+            while true {
+                guard pos < bytes.count else {
+                    throw CBORDecodingError(kind: .truncated, offset: pos)
+                }
+                let b = bytes[pos]
+                if b == 0xFF {
+                    pos += 1
+                    break
+                }
+                pos += 1 // consume the chunk header byte
+                let chunk = try readDefiniteTextString(&pos, bytes, b & 0x1F)
+                parts.append(contentsOf: chunk)
+            }
+            guard let s = String(bytes: parts, encoding: .utf8) else {
+                throw CBORDecodingError(kind: .invalidUTF8, offset: pos)
+            }
+            return .text(s)
+        }
+        let chunk = try readDefiniteTextString(&pos, bytes, ai)
+        guard let s = String(bytes: chunk, encoding: .utf8) else {
+            throw CBORDecodingError(kind: .invalidUTF8, offset: pos)
+        }
+        return .text(s)
+    }
+
+    private func readDefiniteTextString(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> [UInt8] {
+        let length = Int(try readUIntPayload(&pos, bytes, ai))
+        guard pos + length <= bytes.count else {
+            throw CBORDecodingError(kind: .lengthPastEnd, offset: pos)
+        }
+        let chunk = Array(bytes[pos..<pos + length])
+        pos += length
+        return chunk
+    }
+
+    // MARK: - Array
+
+    private func readArray(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8, depth: Int) throws -> Value {
+        if ai == 31 {
+            guard depth + 1 <= limits.maxDepth else {
+                throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
+            }
+            var items: [Value] = []
+            while true {
+                guard pos < bytes.count else {
+                    throw CBORDecodingError(kind: .truncated, offset: pos)
+                }
+                if bytes[pos] == 0xFF {
+                    pos += 1
+                    break
+                }
+                items.append(try decodeItem(&pos, bytes, depth: depth + 1))
+            }
+            return .array(items)
+        }
+        let count = Int(try readUIntPayload(&pos, bytes, ai))
+        guard depth + 1 <= limits.maxDepth else {
+            throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
+        }
+        var items: [Value] = []
+        for _ in 0..<count {
+            items.append(try decodeItem(&pos, bytes, depth: depth + 1))
+        }
+        return .array(items)
+    }
+
+    // MARK: - Map
+
+    private func readMap(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8, depth: Int) throws -> Value {
+        if ai == 31 {
+            guard depth + 1 <= limits.maxDepth else {
+                throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
+            }
+            var entries: [(key: Value, value: Value)] = []
+            while true {
+                guard pos < bytes.count else {
+                    throw CBORDecodingError(kind: .truncated, offset: pos)
+                }
+                if bytes[pos] == 0xFF {
+                    pos += 1
+                    break
+                }
+                let key = try decodeItem(&pos, bytes, depth: depth + 1)
+                let value = try decodeItem(&pos, bytes, depth: depth + 1)
+                entries.append((key: key, value: value))
+            }
+            return .map(entries)
+        }
+        let count = Int(try readUIntPayload(&pos, bytes, ai))
+        guard depth + 1 <= limits.maxDepth else {
+            throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
+        }
+        var entries: [(key: Value, value: Value)] = []
+        for _ in 0..<count {
+            let key = try decodeItem(&pos, bytes, depth: depth + 1)
+            let value = try decodeItem(&pos, bytes, depth: depth + 1)
+            entries.append((key: key, value: value))
+        }
+        return .map(entries)
+    }
+
+    // MARK: - Simple / float / bool / null
+
+    private func readSimple(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> Value {
+        switch ai {
+        case 20: return .falseValue
+        case 21: return .trueValue
+        case 22: return .null
+        case 23: return .undefined
+        case 25:
+            guard pos + 2 <= bytes.count else {
+                throw CBORDecodingError(kind: .truncated, offset: pos)
+            }
+            let bits = (UInt16(bytes[pos]) << 8) | UInt16(bytes[pos + 1])
+            pos += 2
+            return .half(Float16(bitPattern: bits))
+        case 26:
+            guard pos + 4 <= bytes.count else {
+                throw CBORDecodingError(kind: .truncated, offset: pos)
+            }
+            var bits: UInt32 = 0
+            for i in 0..<4 {
+                bits = (bits << 8) | UInt32(bytes[pos + i])
+            }
+            pos += 4
+            return .single(Float32(bitPattern: bits))
+        case 27:
+            guard pos + 8 <= bytes.count else {
+                throw CBORDecodingError(kind: .truncated, offset: pos)
+            }
+            var bits: UInt64 = 0
+            for i in 0..<8 {
+                bits = (bits << 8) | UInt64(bytes[pos + i])
+            }
+            pos += 8
+            return .double(Double(bitPattern: bits))
+        default:
+            throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
+        }
     }
 }

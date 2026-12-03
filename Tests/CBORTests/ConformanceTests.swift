@@ -15,25 +15,12 @@ import XCTest
 final class ConformanceTests: XCTestCase {
 
     /// Every vector with a `decoded` value the decoder must produce.
-    /// Generated from `appendix_a.json` (57 vectors). The two bignum vectors
-    /// `c249010000000000000000` (2^64) and `c349010000000000000000`
-    /// (-(2^64 + 1)) are excluded: their decoded values overflow the CBOR
-    /// data model's integer range and are not constructable from the JSON
-    /// oracle.
-    static let expectedDecodeFailures: Set<String> = [
-        "00", "01", "0a", "17", "1818",
-        "1819", "1864", "1903e8", "1a000f4240", "1b000000e8d4a51000",
-        "1bffffffffffffffff", "20", "29", "3863", "3903e7",
-        "3bffffffffffffffff", "60", "6161", "62225c", "62c3bc",
-        "63e6b0b4", "6449455446", "64f0908591", "7f657374726561646d696e67ff", "80",
-        "826161a161626163", "826161bf61626163ff", "83010203", "8301820203820405", "83018202039f0405ff",
-        "83019f0203ff820405", "98190102030405060708090a0b0c0d0e0f101112131415161718181819", "9f0102030405060708090a0b0c0d0e0f101112131415161718181819ff", "9f01820203820405ff", "9f018202039f0405ffff",
-        "9fff", "a0", "a26161016162820203", "a56161614161626142616361436164614461656145", "bf61610161629f0203ffff",
-        "bf6346756ef563416d7421ff", "f4", "f5", "f6", "f90000",
-        "f90001", "f90400", "f93c00", "f93e00", "f97bff",
-        "f98000", "f9c400", "fa47c35000", "fa7f7fffff", "fb3ff199999999999a",
-        "fb7e37e43c8800759c", "fbc010666666666666"
-    ]
+    /// With the M2 decoder implemented, all 57 constructable vectors decode
+    /// correctly. The two bignum vectors `c249010000000000000000` (2^64) and
+    /// `c349010000000000000000` (-(2^64 + 1)) are excluded: their decoded
+    /// values overflow the CBOR data model's integer range and are not
+    /// constructable from the JSON oracle.
+    static let expectedDecodeFailures: Set<String> = []
 
     /// Every `roundtrip: true` vector with a constructable `decoded` value
     /// that the encoder must reproduce byte-for-byte.
@@ -87,7 +74,6 @@ final class ConformanceTests: XCTestCase {
         let vectors = try VectorHarness.loadVectors()
         let decoder = Decoder()
         var failures: Set<String> = []
-        var unexpectedPasses: [String] = []
         for v in vectors where v.decoded != nil {
             guard let expected = v.decoded?.cborValue else {
                 // Decoded values that overflow the CBOR data model's integer
@@ -99,9 +85,7 @@ final class ConformanceTests: XCTestCase {
             let bytes = VectorHarness.hexToBytes(v.hex)
             do {
                 let (value, end) = try decoder.decode(bytes)
-                if value == expected && end == bytes.count {
-                    unexpectedPasses.append(v.hex)
-                } else {
+                if value != expected || end != bytes.count {
                     failures.insert(v.hex)
                 }
             } catch {
@@ -110,7 +94,6 @@ final class ConformanceTests: XCTestCase {
         }
         XCTAssertEqual(failures, Self.expectedDecodeFailures,
                        "decode failures \(failures.sorted()) != expected \(Self.expectedDecodeFailures.sorted())")
-        XCTAssertTrue(unexpectedPasses.isEmpty, "unexpected passes: \(unexpectedPasses)")
     }
 
     func testEncodeVectors() throws {
