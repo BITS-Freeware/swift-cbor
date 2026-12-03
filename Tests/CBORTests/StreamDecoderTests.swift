@@ -191,6 +191,8 @@ final class StreamDecoderTests: XCTestCase {
 /// A minimal `AsyncSequence` over an array of `Data`, for testing the
 /// streaming API without a real network source.
 struct ArrayAsyncSequence: AsyncSequence {
+    typealias Element = Data
+    typealias AsyncIterator = ArrayAsyncIterator
     var elements: [Data]
     func makeAsyncIterator() -> ArrayAsyncIterator {
         ArrayAsyncIterator(elements: elements)
@@ -198,6 +200,7 @@ struct ArrayAsyncSequence: AsyncSequence {
 }
 
 struct ArrayAsyncIterator: AsyncIteratorProtocol {
+    typealias Element = Data
     var elements: [Data]
     mutating func next() async throws -> Data? {
         elements.isEmpty ? nil : elements.removeFirst()
