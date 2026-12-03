@@ -107,7 +107,7 @@ final class TagTests: XCTestCase {
         let inner = Value.array([.uint(1), .text("two"), .trueValue])
         let v = Tags.encodedCBOR(inner)
         // The content is the preferred encoding of `inner`.
-        let expectedBytes = try! Encoder().encode(inner)
+        let expectedBytes = try! CBORValueEncoder().encode(inner)
         XCTAssertEqual(v, .tag(24, .bytes(expectedBytes)))
         XCTAssertEqual(Tags.encodedCBOR(from: v), inner)
         // Not a tag 24.
@@ -168,8 +168,8 @@ final class TagTests: XCTestCase {
             Tags.base64("aGVsbG8="),
             Tags.selfDescribed(.uint(7)),
         ]
-        let enc = Encoder()
-        let dec = Decoder()
+        let enc = CBORValueEncoder()
+        let dec = CBORValueDecoder()
         for v in values {
             let bytes = try enc.encode(v)
             let (back, _) = try dec.decode(bytes)
@@ -182,8 +182,8 @@ final class TagTests: XCTestCase {
     func testUnknownTagPassesThrough() throws {
         // A tag number with no helper (e.g. 99999) is just a .tag value.
         let v = Value.tag(99999, .uint(1))
-        let bytes = try Encoder().encode(v)
-        let (back, _) = try Decoder().decode(bytes)
+        let bytes = try CBORValueEncoder().encode(v)
+        let (back, _) = try CBORValueDecoder().decode(bytes)
         XCTAssertEqual(back, v)
         // None of the extractors claim it.
         XCTAssertNil(Tags.dateTime(from: v))

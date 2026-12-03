@@ -31,7 +31,7 @@ final class DiagnosticConformanceTests: XCTestCase {
 
     func testWriterMatchesDiagnosticField() throws {
         let vectors = try VectorHarness.loadVectors()
-        let decoder = Decoder()
+        let decoder = CBORValueDecoder()
         var failures: [String] = []
         var checked = 0
         for v in vectors where v.diagnostic != nil {

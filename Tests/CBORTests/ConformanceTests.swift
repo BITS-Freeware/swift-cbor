@@ -62,7 +62,7 @@ final class ConformanceTests: XCTestCase {
 
     func testDecodeVectors() throws {
         let vectors = try VectorHarness.loadVectors()
-        let decoder = Decoder()
+        let decoder = CBORValueDecoder()
         var failures: Set<String> = []
         for v in vectors where v.decoded != nil {
             guard let expected = v.decoded?.cborValue else {
@@ -88,7 +88,7 @@ final class ConformanceTests: XCTestCase {
 
     func testEncodeVectors() throws {
         let vectors = try VectorHarness.loadVectors()
-        let encoder = Encoder(mode: .preferred)
+        let encoder = CBORValueEncoder(mode: .preferred)
         var failures: Set<String> = []
         for v in vectors where v.roundtrip {
             guard let value = v.decoded?.cborValue else {

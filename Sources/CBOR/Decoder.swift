@@ -26,7 +26,7 @@ public struct CBORDecodingError: Error, CustomStringConvertible {
 /// The decoder never trusts a declared length: every length is checked
 /// against the bytes that remain before anything is allocated. Nesting
 /// depth and total size are bounded by `limits`.
-public struct Decoder: Sendable {
+public struct CBORValueDecoder: Sendable {
     /// Limits on the decoded data.
     public struct Limits: Sendable {
         /// Maximum nesting depth of arrays and maps.

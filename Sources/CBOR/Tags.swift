@@ -102,11 +102,11 @@ public enum Tags {
 
     /// The content is a byte string holding a valid CBOR encoding.
     public static func encodedCBOR(_ v: Value) -> Value {
-        .tag(encodedCBOR, .bytes((try? Encoder().encode(v)) ?? []))
+        .tag(encodedCBOR, .bytes((try? CBORValueEncoder().encode(v)) ?? []))
     }
     public static func encodedCBOR(from v: Value) -> Value? {
         guard case .tag(let n, .bytes(let b)) = v, n == encodedCBOR else { return nil }
-        return (try? Decoder().decode(b))?.value
+        return (try? CBORValueDecoder().decode(b))?.value
     }
 
     // MARK: - Tag 32: URI

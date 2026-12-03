@@ -5,7 +5,7 @@ import XCTest
 /// indefinite-length forms, and every error condition.
 final class DecoderTests: XCTestCase {
 
-    private let decoder = Decoder()
+    private let decoder = CBORValueDecoder()
 
     private func decode(_ hex: String) throws -> (value: Value, end: Int) {
         let bytes = VectorHarness.hexToBytes(hex)
@@ -223,7 +223,7 @@ final class DecoderTests: XCTestCase {
     }
 
     func testSizeLimit() {
-        let small = Decoder(limits: .init(maxDepth: 100, maxInputBytes: 4))
+        let small = CBORValueDecoder(limits: .init(maxDepth: 100, maxInputBytes: 4))
         let bytes = VectorHarness.hexToBytes("1bffffffffffffffff") // 9 bytes
         XCTAssertThrowsError(try small.decode(bytes)) {
             XCTAssertEqual(($0 as? CBORDecodingError)?.kind, .sizeLimitExceeded)

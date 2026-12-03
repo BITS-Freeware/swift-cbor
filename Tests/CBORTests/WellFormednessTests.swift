@@ -30,7 +30,7 @@ import CBOR
 ///   - a complete head whose declared length or count extends past the end of
 ///     the input -> `lengthPastEnd`
 final class WellFormednessTests: XCTestCase {
-    private let decoder = Decoder()
+    private let decoder = CBORValueDecoder()
 
     private func hex(_ s: String) -> [UInt8] {
         var out: [UInt8] = []

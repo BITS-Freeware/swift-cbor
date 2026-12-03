@@ -7,7 +7,7 @@ import Foundation
 ///   and float forms, definite-length containers, map keys in insertion order.
 /// - `.deterministic`: deterministic encoding (RFC 8949 §4.2.1) — preferred
 ///   serialization plus map keys sorted by their encoded bytes.
-public struct Encoder {
+public struct CBORValueEncoder {
     public enum Mode {
         case preferred
         case deterministic

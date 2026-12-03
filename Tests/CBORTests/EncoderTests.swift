@@ -21,7 +21,7 @@ final class EncoderTests: XCTestCase {
     // MARK: - Preferred serialization (shortest forms)
 
     func testShortestIntegerForms() throws {
-        let enc = Encoder(mode: .preferred)
+        let enc = CBORValueEncoder(mode: .preferred)
         // ai 0...23: value in the head byte, no payload.
         XCTAssertEqual(try enc.encode(.uint(0)), [0x00])
         XCTAssertEqual(try enc.encode(.uint(23)), [0x17])
@@ -44,7 +44,7 @@ final class EncoderTests: XCTestCase {
     }
 
     func testShortestContainerLengths() throws {
-        let enc = Encoder(mode: .preferred)
+        let enc = CBORValueEncoder(mode: .preferred)
         // 25-element array: length 25 < 256, so ai 24 (1-byte payload).
         let items = (0..<25).map { Value.uint(UInt64($0)) }
         let out = try enc.encode(.array(items))
@@ -60,7 +60,7 @@ final class EncoderTests: XCTestCase {
     }
 
     func testShortestFloatSelection() throws {
-        let enc = Encoder(mode: .preferred)
+        let enc = CBORValueEncoder(mode: .preferred)
         // 1.0 is exactly representable as half → encode as half (0xf9 0x3c 0x00).
         XCTAssertEqual(try enc.encode(.double(1.0)), [0xf9, 0x3c, 0x00])
         // 1.5 is exactly representable as half.
@@ -86,7 +86,7 @@ final class EncoderTests: XCTestCase {
     }
 
     func testSimpleValues() throws {
-        let enc = Encoder(mode: .preferred)
+        let enc = CBORValueEncoder(mode: .preferred)
         // ai 0...23: 0xe0 | s.
         XCTAssertEqual(try enc.encode(.simple(0)), [0xe0])
         XCTAssertEqual(try enc.encode(.simple(16)), [0xf0])
@@ -103,7 +103,7 @@ final class EncoderTests: XCTestCase {
     }
 
     func testTags() throws {
-        let enc = Encoder(mode: .preferred)
+        let enc = CBORValueEncoder(mode: .preferred)
         // Tag 0 with text content.
         let out = try enc.encode(.tag(0, .text("x")))
         XCTAssertEqual(Array(out.prefix(2)), [0xc0, 0x61])
@@ -118,7 +118,7 @@ final class EncoderTests: XCTestCase {
     // MARK: - Deterministic encoding (RFC 8949 §4.2.1)
 
     func testDeterministicSortsMapKeysByEncodedBytes() throws {
-        let enc = Encoder(mode: .deterministic)
+        let enc = CBORValueEncoder(mode: .deterministic)
         // Keys: "b" (0x61 0x62), "a" (0x61 0x61), 1 (0x01).
         // Sorted by encoded bytes: 0x01 < 0x6161 < 0x6162.
         let m = Value.map([
@@ -144,7 +144,7 @@ final class EncoderTests: XCTestCase {
     }
 
     func testDeterministicKeepsPreferredSerialization() throws {
-        let enc = Encoder(mode: .deterministic)
+        let enc = CBORValueEncoder(mode: .deterministic)
         // Deterministic mode still uses shortest forms.
         XCTAssertEqual(try enc.encode(.uint(0)), [0x00])
         XCTAssertEqual(try enc.encode(.double(1.0)), [0xf9, 0x3c, 0x00])
@@ -154,7 +154,7 @@ final class EncoderTests: XCTestCase {
     }
 
     func testPreferredKeepsInsertionOrder() throws {
-        let enc = Encoder(mode: .preferred)
+        let enc = CBORValueEncoder(mode: .preferred)
         // Preferred mode keeps map keys in insertion order.
         let m = Value.map([
             (key: .text("b"), value: .uint(2)),
@@ -173,9 +173,9 @@ final class EncoderTests: XCTestCase {
 
     func testThousandSeededRandomValuesRoundTrip() throws {
         var rng = SplitMix64(seed: 0xC0FFEE)
-        let decoder = Decoder()
-        let encPref = Encoder(mode: .preferred)
-        let encDet = Encoder(mode: .deterministic)
+        let decoder = CBORValueDecoder()
+        let encPref = CBORValueEncoder(mode: .preferred)
+        let encDet = CBORValueEncoder(mode: .deterministic)
 
         for i in 0..<1000 {
             let value = randomValue(&rng, depth: 0)
@@ -204,7 +204,7 @@ final class EncoderTests: XCTestCase {
     /// covers the other 47; this test covers these so that *every* roundtrip
     /// vector is verified to encode to its exact hex (M3 "Done when").
     func testNonOracleRoundtripVectorsEncodeToExactHex() throws {
-        let enc = Encoder(mode: .preferred)
+        let enc = CBORValueEncoder(mode: .preferred)
         let cases: [(Value, [UInt8])] = [
             // Bignums: tag 2 / tag 3 with a byte-string payload.
             (.tag(2, .bytes([0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])),
