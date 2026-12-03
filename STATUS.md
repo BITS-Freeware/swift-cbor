@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M4 (done) → M5
-- **Last done:** M4 diagnostic notation complete. `Diagnostic.write` emits RFC 8949 §8 diagnostic form (integers, `h'...'` bytes, `"..."` text, arrays, maps, tags, simple values, booleans, null, undefined, `NaN`/`Infinity`/float spellings, `_` for indefinite lengths). `Diagnostic.read` parses it back. Every vector's `diagnostic` field matches the writer's output and reads back to the same value (82/82). Fixed two writer bugs found by the round-trip test: negint overflow at -2^64 (`n+1` traps) and -0.0 not normalized to `0.0`. 103 unit tests green locally.
-- **Next step:** M5 common tags — typed helpers for tags 0, 1, 2, 3, 4, 5, 21–23, 24, 32, 33, 34, 55799.
+- **Current milestone:** M5 (done) → M6
+- **Last done:** M5 common tags. `Tags` enum with typed construction + extraction helpers for tags 0, 1, 2, 3, 4, 5, 21–23, 24, 32, 33, 34, 55799; unknown tags pass through as plain `.tag(n, content)`. 16 `TagTests` cover each tag both ways, including a bignum beyond 64 bits (2^64, 9-byte magnitude). 119 unit tests green locally.
+- **Next step:** M6 Codable — `CBOREncoder` + `CBORDecoder` (structs, enums, optionals, arrays, dicts with string/integer keys, `Data`, `Date` configurable tag 0/1/plain, `Decimal`, nested containers; key strategy by name or integer `CodingKeys`).
 - **Blocked on:** nothing.
 
 ## Notes
@@ -31,3 +31,4 @@
 - 2026-12-03: M3 done — full `Encoder` (preferred + deterministic), decoder preserves tags, fixed stale test expectations (simple 21 = true, tag 0xffffffff = ai 26, simple 0 representable, inverted conformance assertion). 85 unit tests green locally. Pushed `0f763f0`.
 - 2026-12-03: M3 Done-when fully evidenced — added `testNonOracleRoundtripVectorsEncodeToExactHex` covering the 19 non-oracle `roundtrip: true` vectors (bignums, special floats, simple values, tags, empty/short bytes, integer-keyed and byte-value maps). All 66 roundtrip vectors now byte-match. 85 unit tests green. Pushed `cbb0c96`.
 - 2026-12-03: M4 done — `Diagnostic.write` + `Diagnostic.read` (RFC 8949 §8). All 82 vectors' `diagnostic` field matches the writer and reads back to the same value. Fixed writer negint overflow at -2^64 and -0.0 normalization. 103 unit tests green locally.
+- 2026-12-03: M5 done — `Tags` typed helpers for tags 0, 1, 2, 3, 4, 5, 21–23, 24, 32, 33, 34, 55799 (construct + extract), unknown tags pass through. 16 `TagTests` both ways incl. bignum beyond 64 bits. 119 unit tests green locally.
