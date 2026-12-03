@@ -43,4 +43,4 @@ First release. A dependency-free Swift library for CBOR (RFC 8949).
 - Swift 5.10 or later; macOS 13+, iOS 16+. Builds on Linux.
 - MIT licensed.
 
-[0.1.0]: https://github.com/Zyniker13/Geist3/releases/tag/v0.1.0
+[0.1.0]: https://github.com/BITS-Freeware/swift-cbor/releases/tag/v0.1.0
