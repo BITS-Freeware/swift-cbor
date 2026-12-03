@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M0
-- **Last done:** M0 — package skeleton, CI, vendored vectors + SOURCE.md, conformance harness. `scripts/check.sh` passes locally (5/5 tests).
-- **Next step:** confirm CI is green on `ubuntu-24.04` and `macos-latest` for the pushed SHA.
+- **Current milestone:** M1
+- **Last done:** M0 — package skeleton, CI, vendored vectors + SOURCE.md, conformance harness. `scripts/check.sh` green locally (5/5) and on CI (`ubuntu-24.04` + `macos-latest`, run 46998373176).
+- **Next step:** M1 — see ROADMAP.
 - **Blocked on:** nothing.
 
 ## Notes
@@ -22,4 +22,5 @@
 - 2026-12-02: repository set up with README, AGENTS, ROADMAP and STATUS.
 - 2026-12-02: M0 built — package, CI, vendored vectors + SOURCE.md, harness; `scripts/check.sh` green locally (5/5).
 - 2026-12-02: pushed M0 (`52793ab`); CI red — macOS Float16 availability + Linux setup-swift unsupported Ubuntu. Fixed: pinned `ubuntu-24.04`, declared platform floors (`689683f`).
-- 2026-12-02: macOS leg green; Linux leg failed on `no such module 'Testing'` (Swift 5.10 has no Swift Testing). Switched tests to XCTest (`bb5428b`); awaiting CI.
+- 2026-12-02: macOS leg green; Linux leg failed on `no such module 'Testing'` (Swift 5.10 has no Swift Testing). Switched tests to XCTest (`bb5428b`).
+- 2026-12-02: CI green on both legs (run 46998373176). M0 done. Moving to M1.

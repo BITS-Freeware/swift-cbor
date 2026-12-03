@@ -37,6 +37,41 @@ public indirect enum Value: Sendable {
     case double(Double)
 }
 
+// MARK: - Float helpers (RFC 8949 §3.3.2)
+
+/// Convert a float Value to Double, or nil if not a float.
+/// Every Float16 and Float32 value is exactly representable as a Double.
+private func toDouble(_ v: Value) -> Double? {
+    switch v {
+    case .half(let a): return Double(a)
+    case .single(let a): return Double(a)
+    case .double(let a): return a
+    default: return nil
+    }
+}
+
+/// If `v` is a NaN float, return its significand zero-extended to 64 bits
+/// per RFC 8949 §3.3.2; otherwise return nil.
+private func nanSignificand64(_ v: Value) -> UInt64? {
+    switch v {
+    case .half(let a) where a.isNaN:
+        return (UInt64(a.bitPattern) & 0x3FF) << 54
+    case .single(let a) where a.isNaN:
+        return (UInt64(a.bitPattern) & 0x7FFFFF) << 41
+    case .double(let a) where a.isNaN:
+        return (a.bitPattern & 0xFFFFFFFFFFFFF) << 12
+    default:
+        return nil
+    }
+}
+
+/// Normalize a Double's bit pattern so that -0.0 and 0.0 produce the same value.
+private func normalizedDoubleBits(_ d: Double) -> UInt64 {
+    d == 0 ? 0 : d.bitPattern
+}
+
+// MARK: - Equatable
+
 extension Value: Equatable {
     public static func == (lhs: Value, rhs: Value) -> Bool {
         switch (lhs, rhs) {
@@ -55,13 +90,25 @@ extension Value: Equatable {
         case (.trueValue, .trueValue): return true
         case (.null, .null): return true
         case (.undefined, .undefined): return true
-        case (.half(let a), .half(let b)): return a == b
-        case (.single(let a), .single(let b)): return a == b
-        case (.double(let a), .double(let b)): return a == b
-        default: return false
+        default:
+            // Cross-precision float comparison: any float case vs any float case.
+            // Per RFC 8949 §3.3.2, all floats (half, single, double) are in the
+            // same numeric group and are equal if numerically equal.
+            guard toDouble(lhs) != nil, toDouble(rhs) != nil else { return false }
+            let lNaN = nanSignificand64(lhs)
+            let rNaN = nanSignificand64(rhs)
+            if lNaN != nil && rNaN != nil {
+                return lNaN == rNaN
+            }
+            if lNaN != nil || rNaN != nil {
+                return false // one is NaN, the other is not
+            }
+            return toDouble(lhs)! == toDouble(rhs)!
         }
     }
 }
+
+// MARK: - Hashable
 
 extension Value: Hashable {
     public func hash(into hasher: inout Hasher) {
@@ -78,9 +125,17 @@ extension Value: Hashable {
         case .trueValue: hasher.combine(9)
         case .null: hasher.combine(10)
         case .undefined: hasher.combine(11)
-        case .half(let a): hasher.combine(12); hasher.combine(a)
-        case .single(let a): hasher.combine(13); hasher.combine(a)
-        case .double(let a): hasher.combine(14); hasher.combine(a)
+        case .half, .single, .double:
+            // Canonical float hash: consistent with cross-precision equality.
+            // NaN: hash the zero-extended 64-bit significand.
+            // Non-NaN: hash the normalized Double bit pattern (-0.0 == 0.0).
+            if let sig = nanSignificand64(self) {
+                hasher.combine(12)
+                hasher.combine(sig)
+            } else {
+                hasher.combine(12)
+                hasher.combine(normalizedDoubleBits(toDouble(self)!))
+            }
         }
     }
 }
