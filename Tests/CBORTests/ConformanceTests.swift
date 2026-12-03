@@ -24,23 +24,13 @@ final class ConformanceTests: XCTestCase {
 
     /// Every `roundtrip: true` vector with a constructable `decoded` value
     /// that the encoder must reproduce byte-for-byte.
-    /// Generated from `appendix_a.json` (47 vectors). The two bignum vectors
-    /// `c249010000000000000000` (2^64) and `c349010000000000000000`
+    /// With the M3 encoder implemented, all 47 constructable roundtrip
+    /// vectors encode correctly, so this set is empty. The two bignum
+    /// vectors `c249010000000000000000` (2^64) and `c349010000000000000000`
     /// (-(2^64 + 1)) are excluded: their decoded values overflow the CBOR
     /// data model's integer range and are not constructable from the JSON
     /// oracle.
-    static let expectedEncodeFailures: Set<String> = [
-        "00", "01", "0a", "17", "1818",
-        "1819", "1864", "1903e8", "1a000f4240", "1b000000e8d4a51000",
-        "1bffffffffffffffff", "3bffffffffffffffff", "20",
-        "29", "3863", "3903e7", "f90000", "f98000",
-        "f93c00", "fb3ff199999999999a", "f93e00", "f97bff", "fa47c35000",
-        "fa7f7fffff", "fb7e37e43c8800759c", "f90001", "f90400", "f9c400",
-        "fbc010666666666666", "f4", "f5", "f6", "60",
-        "6161", "6449455446", "62225c", "62c3bc", "63e6b0b4",
-        "64f0908591", "80", "83010203", "8301820203820405", "98190102030405060708090a0b0c0d0e0f101112131415161718181819",
-        "a0", "a26161016162820203", "826161a161626163", "a56161614161626142616361436164614461656145"
-    ]
+    static let expectedEncodeFailures: Set<String> = []
 
     func testLoadsAllVectors() throws {
         let vectors = try VectorHarness.loadVectors()
@@ -100,7 +90,6 @@ final class ConformanceTests: XCTestCase {
         let vectors = try VectorHarness.loadVectors()
         let encoder = Encoder(mode: .preferred)
         var failures: Set<String> = []
-        var unexpectedPasses: [String] = []
         for v in vectors where v.roundtrip {
             guard let value = v.decoded?.cborValue else {
                 // Roundtrip vectors without a decoded value (floats, simple
@@ -110,9 +99,7 @@ final class ConformanceTests: XCTestCase {
             }
             do {
                 let out = try encoder.encode(value)
-                if VectorHarness.bytesToHex(out) == v.hex {
-                    unexpectedPasses.append(v.hex)
-                } else {
+                if VectorHarness.bytesToHex(out) != v.hex {
                     failures.insert(v.hex)
                 }
             } catch {
@@ -121,6 +108,5 @@ final class ConformanceTests: XCTestCase {
         }
         XCTAssertEqual(failures, Self.expectedEncodeFailures,
                        "encode failures \(failures.sorted()) != expected \(Self.expectedEncodeFailures.sorted())")
-        XCTAssertTrue(unexpectedPasses.isEmpty, "unexpected passes: \(unexpectedPasses)")
     }
 }

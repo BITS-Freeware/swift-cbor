@@ -240,9 +240,15 @@ final class DecoderTests: XCTestCase {
     }
 
     func testSimpleValueNotRepresentable() {
-        // Simple value 0 (major 7, AI 0) is not part of the CBOR data model.
-        XCTAssertThrowsError(try decoder.decode(VectorHarness.hexToBytes("e0"))) {
-            XCTAssertEqual(($0 as? CBORDecodingError)?.kind, .reservedAdditionalInfo)
+        // Simple value 0 (major 7, AI 0) IS part of the CBOR data model.
+        // It decodes to .simple(0).
+        let (value, _) = try! decoder.decode(VectorHarness.hexToBytes("e0"))
+        XCTAssertEqual(value, .simple(0))
+        // Reserved two-byte encodings f8 00, f8 01, f8 18, f8 1f are not.
+        for hex in ["f800", "f801", "f818", "f81f"] {
+            XCTAssertThrowsError(try decoder.decode(VectorHarness.hexToBytes(hex))) {
+                XCTAssertEqual(($0 as? CBORDecodingError)?.kind, .reservedAdditionalInfo)
+            }
         }
     }
 }

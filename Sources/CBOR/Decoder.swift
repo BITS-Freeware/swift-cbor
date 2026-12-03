@@ -89,10 +89,10 @@ public struct Decoder: Sendable {
         case 5:
             return try readMap(&pos, bytes, ai, depth: depth)
         case 6:
-            // Tags are not part of the CBOR data model; skip the tag number
-            // and decode the tagged item.
-            _ = try readUIntPayload(&pos, bytes, ai)
-            return try decodeItem(&pos, bytes, depth: depth)
+            // A tag: read the tag number, then decode the tagged item.
+            let tag = try readUIntPayload(&pos, bytes, ai)
+            let content = try decodeItem(&pos, bytes, depth: depth)
+            return .tag(tag, content)
         case 7:
             return try readSimple(&pos, bytes, ai)
         default:
@@ -297,19 +297,28 @@ public struct Decoder: Sendable {
 
     private func readSimple(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> Value {
         switch ai {
+        case 0...19:
+            // Simple values 0...19 are encoded with ai 0...19 (head byte
+            // 0xe0...0xed). They are part of the CBOR data model.
+            return .simple(UInt8(ai))
         case 20: return .falseValue
         case 21: return .trueValue
         case 22: return .null
         case 23: return .undefined
         case 24:
-            // A 1-byte simple value. All 1-byte simple values (0 to 255) are
-            // unassigned in CBOR, so the value is reserved; but a missing
-            // payload byte is a truncation, not a reserved value.
+            // A 1-byte simple value (head 0xf8 + payload). All 1-byte simple
+            // values are part of the data model except the reserved
+            // two-byte encodings f8 00, f8 01, f8 18, f8 1f (simple 0, 1,
+            // 24, 31); a missing payload byte is a truncation.
             guard pos + 1 <= bytes.count else {
                 throw CBORDecodingError(kind: .truncated, offset: pos)
             }
+            let s = bytes[pos]
             pos += 1
-            throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
+            if s == 0x00 || s == 0x01 || s == 0x18 || s == 0x1f {
+                throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
+            }
+            return .simple(s)
         case 25:
             guard pos + 2 <= bytes.count else {
                 throw CBORDecodingError(kind: .truncated, offset: pos)

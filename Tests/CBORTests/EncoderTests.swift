@@ -1,0 +1,245 @@
+import Foundation
+import XCTest
+@testable import CBOR
+
+/// Deterministic PRNG (SplitMix64) for reproducible random-value tests.
+private struct SplitMix64: RandomNumberGenerator {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
+        return z ^ (z >> 31)
+    }
+}
+
+/// M3 encoder tests: preferred and deterministic serialization.
+final class EncoderTests: XCTestCase {
+
+    // MARK: - Preferred serialization (shortest forms)
+
+    func testShortestIntegerForms() throws {
+        let enc = Encoder(mode: .preferred)
+        // ai 0...23: value in the head byte, no payload.
+        XCTAssertEqual(try enc.encode(.uint(0)), [0x00])
+        XCTAssertEqual(try enc.encode(.uint(23)), [0x17])
+        // ai 24: 1-byte payload.
+        XCTAssertEqual(try enc.encode(.uint(24)), [0x18, 0x18])
+        XCTAssertEqual(try enc.encode(.uint(0xff)), [0x18, 0xff])
+        // ai 25: 2-byte payload.
+        XCTAssertEqual(try enc.encode(.uint(0x100)), [0x19, 0x01, 0x00])
+        XCTAssertEqual(try enc.encode(.uint(0xffff)), [0x19, 0xff, 0xff])
+        // ai 26: 4-byte payload.
+        XCTAssertEqual(try enc.encode(.uint(0x10000)), [0x1a, 0x00, 0x01, 0x00, 0x00])
+        XCTAssertEqual(try enc.encode(.uint(0xffffffff)), [0x1a, 0xff, 0xff, 0xff, 0xff])
+        // ai 27: 8-byte payload.
+        XCTAssertEqual(try enc.encode(.uint(0x100000000)), [0x1b, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00])
+        XCTAssertEqual(try enc.encode(.uint(.max)), [0x1b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff])
+        // Negative integers (major type 1). negint(n) = -(n+1).
+        XCTAssertEqual(try enc.encode(.negint(0)), [0x20]) // -1
+        XCTAssertEqual(try enc.encode(.negint(23)), [0x37]) // -24
+        XCTAssertEqual(try enc.encode(.negint(.max)), [0x3b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]) // -(2^64)
+    }
+
+    func testShortestContainerLengths() throws {
+        let enc = Encoder(mode: .preferred)
+        // 25-element array: length 25 < 256, so ai 24 (1-byte payload).
+        let items = (0..<25).map { Value.uint(UInt64($0)) }
+        let out = try enc.encode(.array(items))
+        XCTAssertEqual(Array(out.prefix(2)), [0x98, 0x19])
+        // 256-element array: length 256 >= 256, so ai 25 (2-byte payload).
+        let items256 = (0..<256).map { Value.uint(UInt64($0)) }
+        let out256 = try enc.encode(.array(items256))
+        XCTAssertEqual(Array(out256.prefix(3)), [0x99, 0x01, 0x00])
+        // 256-byte string: head byte 0x59 + 2-byte length 0x0100.
+        let bytes = (0..<256).map { UInt8(truncatingIfNeeded: $0) }
+        let out2 = try enc.encode(.bytes(bytes))
+        XCTAssertEqual(Array(out2.prefix(3)), [0x59, 0x01, 0x00])
+    }
+
+    func testShortestFloatSelection() throws {
+        let enc = Encoder(mode: .preferred)
+        // 1.0 is exactly representable as half → encode as half (0xf9 0x3c 0x00).
+        XCTAssertEqual(try enc.encode(.double(1.0)), [0xf9, 0x3c, 0x00])
+        // 1.5 is exactly representable as half.
+        XCTAssertEqual(try enc.encode(.double(1.5)), [0xf9, 0x3e, 0x00])
+        // 0.0 is exactly representable as half.
+        XCTAssertEqual(try enc.encode(.double(0.0)), [0xf9, 0x00, 0x00])
+        // A value not representable as half but representable as single.
+        // 1.0 + 2^-16 is not a half (needs 17 bits) but is a single.
+        let d = 1.0 + 0x1p-16
+        let out = try enc.encode(.double(d))
+        XCTAssertEqual(out.count, 5) // 0xfa + 4 bytes
+        XCTAssertEqual(out[0], 0xfa)
+        // A value not representable as half or single → double.
+        // 1.0 + 2^-52 needs 53 bits, so it's a double.
+        let d2 = 1.0 + 0x1p-52
+        let out2 = try enc.encode(.double(d2))
+        XCTAssertEqual(out2.count, 9) // 0xfb + 8 bytes
+        XCTAssertEqual(out2[0], 0xfb)
+        // .single that is exactly representable as half → half.
+        XCTAssertEqual(try enc.encode(.single(1.0)), [0xf9, 0x3c, 0x00])
+        // .half is always encoded as half (no further downcast).
+        XCTAssertEqual(try enc.encode(.half(1.0)), [0xf9, 0x3c, 0x00])
+    }
+
+    func testSimpleValues() throws {
+        let enc = Encoder(mode: .preferred)
+        // ai 0...23: 0xe0 | s.
+        XCTAssertEqual(try enc.encode(.simple(0)), [0xe0])
+        XCTAssertEqual(try enc.encode(.simple(16)), [0xf0])
+        XCTAssertEqual(try enc.encode(.simple(21)), [0xf5])
+        // ai 24: 0xf8 + s.
+        XCTAssertEqual(try enc.encode(.simple(23)), [0xf7])
+        XCTAssertEqual(try enc.encode(.simple(24)), [0xf8, 0x18])
+        XCTAssertEqual(try enc.encode(.simple(255)), [0xf8, 0xff])
+        // Booleans, null, undefined.
+        XCTAssertEqual(try enc.encode(.falseValue), [0xf4])
+        XCTAssertEqual(try enc.encode(.trueValue), [0xf5])
+        XCTAssertEqual(try enc.encode(.null), [0xf6])
+        XCTAssertEqual(try enc.encode(.undefined), [0xf7])
+    }
+
+    func testTags() throws {
+        let enc = Encoder(mode: .preferred)
+        // Tag 0 with text content.
+        let out = try enc.encode(.tag(0, .text("x")))
+        XCTAssertEqual(Array(out.prefix(2)), [0xc0, 0x61])
+        // Tag 2^32 - 1 (ai 26, 4-byte payload, max 4-byte value).
+        let out2 = try enc.encode(.tag(0xffffffff, .null))
+        XCTAssertEqual(Array(out2.prefix(5)), [0xda, 0xff, 0xff, 0xff, 0xff])
+        // Tag 2^32 (ai 27, 8-byte payload; exceeds 4-byte max).
+        let out3 = try enc.encode(.tag(0x100000000, .null))
+        XCTAssertEqual(Array(out3.prefix(9)), [0xdb, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00])
+    }
+
+    // MARK: - Deterministic encoding (RFC 8949 §4.2.1)
+
+    func testDeterministicSortsMapKeysByEncodedBytes() throws {
+        let enc = Encoder(mode: .deterministic)
+        // Keys: "b" (0x61 0x62), "a" (0x61 0x61), 1 (0x01).
+        // Sorted by encoded bytes: 0x01 < 0x6161 < 0x6162.
+        let m = Value.map([
+            (key: .text("b"), value: .uint(2)),
+            (key: .text("a"), value: .uint(1)),
+            (key: .uint(1), value: .uint(3))
+        ])
+        let out = try enc.encode(m)
+        // Head: 0xa3 (map, 3 entries).
+        XCTAssertEqual(out[0], 0xa3)
+        // First key: 0x01 (uint 1).
+        XCTAssertEqual(out[1], 0x01)
+        // First value: 0x03 (uint 3).
+        XCTAssertEqual(out[2], 0x03)
+        // Second key: 0x61 0x61 ("a").
+        XCTAssertEqual(Array(out[3...4]), [0x61, 0x61])
+        // Second value: 0x01 (uint 1).
+        XCTAssertEqual(out[5], 0x01)
+        // Third key: 0x61 0x62 ("b").
+        XCTAssertEqual(Array(out[6...7]), [0x61, 0x62])
+        // Third value: 0x02 (uint 2).
+        XCTAssertEqual(out[8], 0x02)
+    }
+
+    func testDeterministicKeepsPreferredSerialization() throws {
+        let enc = Encoder(mode: .deterministic)
+        // Deterministic mode still uses shortest forms.
+        XCTAssertEqual(try enc.encode(.uint(0)), [0x00])
+        XCTAssertEqual(try enc.encode(.double(1.0)), [0xf9, 0x3c, 0x00])
+        // Definite lengths only (no indefinite-length markers).
+        let out = try enc.encode(.array([.uint(1), .uint(2)]))
+        XCTAssertEqual(out[0], 0x82) // definite-length array, 2 elements
+    }
+
+    func testPreferredKeepsInsertionOrder() throws {
+        let enc = Encoder(mode: .preferred)
+        // Preferred mode keeps map keys in insertion order.
+        let m = Value.map([
+            (key: .text("b"), value: .uint(2)),
+            (key: .text("a"), value: .uint(1))
+        ])
+        let out = try enc.encode(m)
+        // Head: 0xa2 (map, 2 entries).
+        XCTAssertEqual(out[0], 0xa2)
+        // First key: "b" (0x61 0x62).
+        XCTAssertEqual(Array(out[1...2]), [0x61, 0x62])
+        // Second key: "a" (0x61 0x61).
+        XCTAssertEqual(Array(out[4...5]), [0x61, 0x61])
+    }
+
+    // MARK: - 1,000 seeded random values round-trip in both modes
+
+    func testThousandSeededRandomValuesRoundTrip() throws {
+        var rng = SplitMix64(seed: 0xC0FFEE)
+        let decoder = Decoder()
+        let encPref = Encoder(mode: .preferred)
+        let encDet = Encoder(mode: .deterministic)
+
+        for i in 0..<1000 {
+            let value = randomValue(&rng, depth: 0)
+            // Preferred mode: encode → decode → equal (insertion order preserved).
+            let bytesPref = try encPref.encode(value)
+            let (decodedPref, endPref) = try decoder.decode(bytesPref)
+            XCTAssertEqual(decodedPref, value, "preferred round-trip failed at index \(i)")
+            XCTAssertEqual(endPref, bytesPref.count, "preferred decode did not consume all bytes at index \(i)")
+            // Deterministic mode: encode → decode → re-encode is byte-stable.
+            // (Map keys are sorted by encoded bytes, so the decoded value may
+            // differ from the original in key order; the invariant is that a
+            // second encode of the decoded value produces identical bytes.)
+            let bytesDet = try encDet.encode(value)
+            let (decodedDet, endDet) = try decoder.decode(bytesDet)
+            XCTAssertEqual(endDet, bytesDet.count, "deterministic decode did not consume all bytes at index \(i)")
+            let bytesDet2 = try encDet.encode(decodedDet)
+            XCTAssertEqual(bytesDet2, bytesDet, "deterministic re-encode not byte-stable at index \(i)")
+        }
+    }
+
+    /// Generate a random `Value` using the given RNG. `depth` limits nesting.
+    private func randomValue(_ rng: inout SplitMix64, depth: Int) -> Value {
+        let choice = rng.next() % 14
+        switch choice {
+        case 0: return .uint(rng.next())
+        case 1: return .negint(rng.next())
+        case 2:
+            let len = Int(rng.next() % 200)
+            return .bytes((0..<len).map { _ in UInt8(truncatingIfNeeded: rng.next()) })
+        case 3:
+            let len = Int(rng.next() % 100)
+            let chars = (0..<len).map { _ -> Character in
+                let c = UInt8(truncatingIfNeeded: rng.next())
+                return Character(UnicodeScalar(Int(c % 95) + 32)!) // space...~
+            }
+            return .text(String(chars))
+        case 4:
+            let len = Int(rng.next() % 10)
+            if depth >= 3 { return .array([]) }
+            return .array((0..<len).map { _ in randomValue(&rng, depth: depth + 1) })
+        case 5:
+            let len = Int(rng.next() % 5)
+            if depth >= 3 { return .map([]) }
+            return .map((0..<len).map { _ in
+                let key = rng.next() % 2 == 0 ? Value.uint(rng.next()) : Value.text("k\(rng.next() % 100)")
+                return (key: key, value: randomValue(&rng, depth: depth + 1))
+            })
+        case 6:
+            if depth >= 3 { return .tag(0, .null) }
+            return .tag(rng.next() % 1000, randomValue(&rng, depth: depth + 1))
+        case 7:
+            // Simple values: 0...21 or 23...255 (22 is unassigned).
+            let r = rng.next() % 255
+            return .simple(r < 22 ? UInt8(r) : UInt8(r + 1))
+        case 8: return .falseValue
+        case 9: return .trueValue
+        case 10: return .null
+        case 11: return .undefined
+        case 12:
+            let bits = UInt16(truncatingIfNeeded: rng.next())
+            return .half(Float16(bitPattern: bits))
+        default:
+            let bits = UInt32(truncatingIfNeeded: rng.next())
+            return .single(Float32(bitPattern: bits))
+        }
+    }
+}
