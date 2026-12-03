@@ -125,7 +125,8 @@ extension CBORStreamDecoder {
 /// An `AsyncSequence` of `Value` produced by streaming a byte `AsyncSequence`
 /// through a `CBORStreamDecoder`.
 public struct CBORAsyncItems<S: AsyncSequence>: AsyncSequence where S.Element == Data {
-    public typealias AsyncElement = Value
+    public typealias Element = Value
+    public typealias AsyncIterator = CBORAsyncItemsIterator<S>
     private let source: S
     private let limits: CBORValueDecoder.Limits
 
@@ -140,6 +141,7 @@ public struct CBORAsyncItems<S: AsyncSequence>: AsyncSequence where S.Element ==
 }
 
 public struct CBORAsyncItemsIterator<S: AsyncSequence>: AsyncIteratorProtocol where S.Element == Data {
+    public typealias Element = Value
     private var iterator: S.AsyncIterator
     private var decoder: CBORStreamDecoder
 
