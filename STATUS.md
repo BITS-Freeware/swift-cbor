@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M8 (in progress)
-- **Last done:** M8 docs — README API guide (value model, encode/decode, diagnostic, Codable, tags, streaming, performance, conformance) with every example verified against the real API; `CHANGELOG.md` for 0.1.0; `READMEExampleTests` (9 tests) locks each README example to the public surface. 154 unit tests green locally.
-- **Next step:** push M8 docs, confirm CI green, then tag `v0.1.0` and push the tag; verify the tag's CI is green; list "Move to BITS-Freeware" under Needs the Maintainer.
+- **Current milestone:** M8 (done) — all milestones complete.
+- **Last done:** M8 documentation + 0.1.0. README API guide (value model, encode/decode, diagnostic, Codable, tags, streaming, performance, conformance) with every example verified against the real API; `CHANGELOG.md` for 0.1.0; `READMEExampleTests` (9 tests) locks each README example to the public surface. Tagged and pushed `v0.1.0` at `c1e6d2c` (main HEAD); CI green on both legs for that commit (run 47164372869). 154 unit tests green locally.
+- **Next step:** none — swift-cbor is done. Remaining item is maintainer-only (see below).
 - **Blocked on:** nothing.
 
 ## Notes
@@ -16,7 +16,7 @@
 
 ## Needs the Maintainer
 
-- Nothing yet.
+- Move the finished project to BITS-Freeware (ROADMAP M8: "Then list 'Move to BITS-Freeware' under Needs the Maintainer"). The library is complete at `v0.1.0`; this is a maintainer-only step.
 
 ## Log
 
@@ -34,3 +34,4 @@
 - 2026-12-03: M5 done — `Tags` typed helpers for tags 0, 1, 2, 3, 4, 5, 21–23, 24, 32, 33, 34, 55799 (construct + extract), unknown tags pass through. 16 `TagTests` both ways incl. bignum beyond 64 bits. 119 unit tests green locally.
 - 2026-12-03: M6 done — `CBOREncoder`/`CBORDecoder` (structs, enums, optionals, arrays, dicts string+int keys, `Data`, `Date` tag0/tag1/plain, `Decimal` tag4, nested, both key strategies). Fixed `valueAsDecimal` underflow trap (`0 - UInt64` → `0 &-`) that crashed on negative mantissas. Added nested-model-in-both-key-strategies test. 138 unit tests green locally.
 - 2026-12-03: M7 done — `CBORStreamDecoder` (item-by-item from `FileHandle`/`AsyncSequence`, reuses bulk `decodeItem`), 7 stream tests incl. every vector split at every byte boundary, `CBORBenchmark` (1,000,000 maps: encode 0.192s / decode 0.320s) with quick mode in `scripts/check.sh`. 145 unit tests green locally. Pushed `cae7303`; Linux leg failed (Swift 5.10 won't infer `AsyncSequence`/`AsyncIteratorProtocol` nested types) — added explicit `Element`/`AsyncIterator` typealiases to `CBORAsyncItems`/`CBORAsyncItemsIterator` (`78f3229`) and the test helper `ArrayAsyncSequence`/`ArrayAsyncIterator` (`957fa86`). CI green on both legs (run 47162671818).
+- 2026-12-03: M8 done — README API guide (all examples verified against the real API), `CHANGELOG.md` for 0.1.0, `READMEExampleTests` (9 tests) locking the README examples to the public surface. 154 unit tests green locally. Pushed docs (`5d23e78`, `c1e6d2c`); CI green on both legs for `c1e6d2c` (run 47164372869). Tagged and pushed `v0.1.0` at `c1e6d2c`. All milestones complete; "Move to BITS-Freeware" listed under Needs the Maintainer.
