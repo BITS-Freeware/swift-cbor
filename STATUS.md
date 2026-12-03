@@ -1,7 +1,7 @@
 # Status
 
 - **Current milestone:** M3 (done) → M4
-- **Last done:** M3 encoder complete. `Encoder` encodes every RFC 8949 data-model value: integers (shortest form), byte/text strings, arrays, maps, tags, simple values, booleans, null, undefined, and floats (shortest exact form). Two modes: `.preferred` (RFC 8949 §4.2, insertion-order maps) and `.deterministic` (§4.2.1, map keys sorted by encoded bytes). Decoder now preserves tags as `.tag(n, content)` so tagged values round-trip. All 47 constructable roundtrip vectors byte-match; 85 unit tests green locally.
+- **Last done:** M3 encoder complete. `Encoder` encodes every RFC 8949 data-model value: integers (shortest form), byte/text strings, arrays, maps, tags, simple values, booleans, null, undefined, and floats (shortest exact form). Two modes: `.preferred` (RFC 8949 §4.2, insertion-order maps) and `.deterministic` (§4.2.1, map keys sorted by encoded bytes). Decoder now preserves tags as `.tag(n, content)` so tagged values round-trip. **Every** `roundtrip: true` vector now byte-matches: 47 via the JSON-oracle conformance test + 19 non-oracle vectors (bignums, special floats, simple values, tags, empty/short bytes, integer-keyed and byte-value maps) via `testNonOracleRoundtripVectorsEncodeToExactHex`. 85 unit tests green locally.
 - **Next step:** M4 diagnostic notation — parse and emit the RFC 8949 diagnostic form (the `diagnostic` field of the vectors), covering the 25 non-constructable vectors (bignum, floats, simple values, tags) that the JSON oracle can't build.
 - **Blocked on:** nothing.
 
@@ -29,3 +29,4 @@
 - 2026-12-02: M2 decoder core — `Decoder` decodes every major type, definite and indefinite lengths, all additional-information values, with UTF-8 checking and byte-offset errors. All 82 `appendix_a.json` vectors decode to their expected values. Pushed `af19dce`.
 - 2026-12-02: M2 done — fixed decoder crash on huge declared lengths (`Int(exactly:)` via `readLength`, overflow-safe guards) and added `WellFormednessTests` covering every RFC 8949 Appendix F not-well-formed example (subkinds 1–5 + all "too little data" cases). 75 unit tests green locally.
 - 2026-12-03: M3 done — full `Encoder` (preferred + deterministic), decoder preserves tags, fixed stale test expectations (simple 21 = true, tag 0xffffffff = ai 26, simple 0 representable, inverted conformance assertion). 85 unit tests green locally. Pushed `0f763f0`.
+- 2026-12-03: M3 Done-when fully evidenced — added `testNonOracleRoundtripVectorsEncodeToExactHex` covering the 19 non-oracle `roundtrip: true` vectors (bignums, special floats, simple values, tags, empty/short bytes, integer-keyed and byte-value maps). All 66 roundtrip vectors now byte-match. 85 unit tests green. Pushed `cbb0c96`.
