@@ -1,5 +1,195 @@
 # swift-cbor
 
-CBOR (RFC 8949) for Swift: encode and decode the full data model, deterministic encoding, diagnostic notation, and `Codable` support. No dependencies. Works on macOS, iOS and Linux.
+CBOR (RFC 8949) for Swift: encode and decode the full data model, deterministic
+encoding, diagnostic notation, and `Codable` support. No dependencies. Works on
+macOS, iOS and Linux.
 
-Status: early development. See `ROADMAP.md` and `STATUS.md`. License: MIT.
+License: MIT.
+
+## Requirements
+
+- Swift 5.10 or later (macOS 13+, iOS 16+).
+
+## Installing
+
+Add the package to your `Package.swift`:
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/Zyniker13/Geist3.git", from: "0.1.0"),
+],
+targets: [
+    .target(name: "MyTarget", dependencies: [.product(name: "CBOR", package: "Geist3")]),
+]
+```
+
+## The value model
+
+Everything is built on one enum, `Value`, which mirrors the CBOR data model:
+
+```swift
+enum Value {
+    case uint(UInt64)          // 0 ..< 2^64
+    case negint(UInt64)        // -1 ..< -2^64 (the magnitude)
+    case bytes([UInt8])
+    case text(String)
+    case array([Value])
+    case map([(key: Value, value: Value)])
+    case tag(UInt64, Value)
+    case simple(UInt8)
+    case falseValue, trueValue, null, undefined
+    case half(Float16)
+    case single(Float32)
+    case double(Double)
+}
+```
+
+`Value` is `Equatable` and `Hashable`. Floating-point equality follows RFC 8949
+§3.3.2, so a value encoded as a half compares equal to the same number encoded
+as a double.
+
+## Encoding
+
+`CBORValueEncoder` turns a `Value` into CBOR bytes. Two modes:
+
+- `.preferred` — the shortest, most natural encoding.
+- `.deterministic` — the canonical form from RFC 8949 §4.2, so the same value
+  always produces the same bytes.
+
+```swift
+import CBOR
+
+let value = Value.map([
+    (key: .text("name"), value: .text("alice")),
+    (key: .text("age"),  value: .uint(30)),
+])
+
+let encoder = CBORValueEncoder(mode: .deterministic)
+let bytes = try encoder.encode(value)   // [UInt8]
+```
+
+## Decoding
+
+`CBORValueDecoder` reads one item from a byte buffer and reports how many bytes
+it consumed, so you can decode a stream of items from a single buffer.
+
+```swift
+let decoder = CBORValueDecoder()
+let (value, end) = try decoder.decode(bytes)
+// `value` is the decoded item; `end` is the offset just past it.
+```
+
+Limits guard against hostile input (deep nesting, absurd declared lengths):
+
+```swift
+let strict = CBORValueDecoder(limits: .init(maxDepth: 32, maxInputBytes: 1 << 20))
+```
+
+Errors are `CBORDecodingError`, with a `kind` (`.truncated`, `.lengthPastEnd`,
+`.badUTF8`, `.depthExceeded`, …) and the byte `offset` where the problem was
+found.
+
+## Diagnostic notation
+
+`Diagnostic` reads and writes the human-readable notation from RFC 8949 §8.
+
+```swift
+let text = Diagnostic.write(value)      // e.g. "123" or "h'010203'"
+let back = try Diagnostic.read(text)    // round-trips to the same Value
+```
+
+## Codable
+
+`CBOREncoder` and `CBORDecoder` bridge Swift's `Codable` to CBOR.
+
+```swift
+struct Point: Codable {
+    var x: Int
+    var y: Int
+}
+
+let encoder = CBOREncoder()
+let data = try encoder.encode(Point(x: 3, y: 4))   // Data
+
+let decoder = CBORDecoder()
+let point = try decoder.decode(Point.self, from: data)
+```
+
+Both support strategies for `Date` and for map keys:
+
+```swift
+// Date: .tag0 (RFC 3339 text), .tag1 (epoch seconds), or .plain (seconds
+// since 2001-01-01). Default is .tag0.
+CBOREncoder(dateEncodingStrategy: .tag1)
+
+// Keys: .byName (CodingKeys names, the default) or .byIntegerCodingKeys
+// (integer raw values, COSE/CWT style).
+CBORDecoder(keyStrategy: .byIntegerCodingKeys)
+```
+
+Supported types: structs, enums (simple and with associated values), optionals,
+arrays, dictionaries (string and integer keys), `Data`, `Date`, `Decimal`, and
+nested containers of these.
+
+## Common tags
+
+`Tags` provides typed helpers for the well-known tags from RFC 8949 §3.4.2:
+
+```swift
+let dt = Tags.dateTime("2026-12-03T12:00:00Z")      // tag 0
+let seconds = Tags.dateTime(from: dt)               // String?
+
+let big = Tags.bignumPositive([0x01, 0x00, 0x00])   // tag 2
+let uri = Tags.uri("https://example.com")           // tag 32
+```
+
+Unknown tags pass through untouched as `Value.tag(_, _)`.
+
+## Streaming
+
+`CBORStreamDecoder` decodes item by item from a source that delivers bytes in
+chunks, without loading the whole input into memory. Feed bytes with `feed(_:)`,
+pull items with `next()`, and call `finish()` when the source is exhausted.
+
+```swift
+var decoder = CBORStreamDecoder()
+var items: [Value] = []
+for chunk in chunks {                    // [Data]
+    decoder.feed(chunk)
+    while let value = try decoder.next() {
+        items.append(value)
+    }
+}
+try decoder.finish()                     // throws if an item was left half-fed
+```
+
+Convenience entry points:
+
+```swift
+// From a file, read in 64 KiB chunks.
+let items = try CBORStreamDecoder.decodeItems(fromFile: url)
+
+// From any AsyncSequence of Data chunks.
+for try await value in CBORStreamDecoder.items(from: asyncChunks) {
+    // ...
+}
+```
+
+The streaming decoder reuses the bulk decoder's item path, so it accepts exactly
+the same input and enforces the same `limits`.
+
+## Performance
+
+A benchmark encodes and decodes 1,000,000 small maps in release mode. See
+`docs/PERF.md` for the recorded numbers and how to run it.
+
+## Conformance
+
+The package is held to the public CBOR test vectors (RFC 8949 Appendix A),
+vendored under `Tests/CBORTests/Conformance/test-vectors/`. Every vector decodes
+to its expected value, every round-trip vector re-encodes to the exact bytes, and
+every vector's diagnostic field matches the writer.
+
+## Roadmap
+
+See `ROADMAP.md` for milestones and `STATUS.md` for current progress.
