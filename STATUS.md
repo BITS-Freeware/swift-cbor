@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M7 (done) → M8
-- **Last done:** M7 streaming + performance. `CBORStreamDecoder` decodes item by item from a `FileHandle` or an `AsyncSequence` of bytes without loading the whole input; reuses the bulk decoder's `decodeItem` (made public) so both paths share one parser and the same limits. `truncated`/`lengthPastEnd` mean "feed more bytes" (return nil); `finish()` throws if a partial item is still buffered at end of source. Tests: every vector split at every byte boundary, several chunk sizes, back-to-back items, trailing partial item, syntax error in stream, file and async-sequence sources. Benchmark `CBORBenchmark` (1,000,000 small maps, release): encode 0.192s, decode 0.320s; quick mode (10,000 maps) runs in `scripts/check.sh`. 145 unit tests green locally.
-- **Next step:** M8 documentation + 0.1.0 — README API guide with examples verified against the real API, `CHANGELOG.md`, tag `v0.1.0`.
+- **Current milestone:** M8 (in progress)
+- **Last done:** M8 docs — README API guide (value model, encode/decode, diagnostic, Codable, tags, streaming, performance, conformance) with every example verified against the real API; `CHANGELOG.md` for 0.1.0; `READMEExampleTests` (9 tests) locks each README example to the public surface. 154 unit tests green locally.
+- **Next step:** push M8 docs, confirm CI green, then tag `v0.1.0` and push the tag; verify the tag's CI is green; list "Move to BITS-Freeware" under Needs the Maintainer.
 - **Blocked on:** nothing.
 
 ## Notes
