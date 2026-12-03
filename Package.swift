@@ -8,10 +8,16 @@ let package = Package(
         .iOS(.v16)
     ],
     products: [
-        .library(name: "CBOR", targets: ["CBOR"])
+        .library(name: "CBOR", targets: ["CBOR"]),
+        .executable(name: "CBORBenchmark", targets: ["CBORBenchmark"])
     ],
     targets: [
         .target(name: "CBOR", path: "Sources/CBOR"),
+        .executableTarget(
+            name: "CBORBenchmark",
+            dependencies: ["CBOR"],
+            path: "Sources/CBORBenchmark"
+        ),
         .testTarget(
             name: "CBORTests",
             dependencies: ["CBOR"],

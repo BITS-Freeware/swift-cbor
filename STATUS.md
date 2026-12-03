@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M6 (done) → M7
-- **Last done:** M6 Codable. `CBOREncoder`/`CBORDecoder` cover structs, enums (simple + associated), optionals, arrays, dicts (string + integer keys), `Data`, `Date` (tag 0 / tag 1 / plain), `Decimal` (tag 4), nested containers, and both key strategies (by name / by integer `CodingKeys`). Fixed a `valueAsDecimal` underflow trap: `0 - UInt64(bitPattern: m64)` uses non-wrapping `-` and traps for negative mantissas; now `0 &-`. 138 unit tests green locally.
-- **Next step:** M7 streaming + performance — decode from `FileHandle`/`AsyncSequence` item by item; a benchmark (1,000,000 small maps, encode + decode) recorded in `docs/PERF.md` with a quick mode in `scripts/check.sh`.
+- **Current milestone:** M7 (done) → M8
+- **Last done:** M7 streaming + performance. `CBORStreamDecoder` decodes item by item from a `FileHandle` or an `AsyncSequence` of bytes without loading the whole input; reuses the bulk decoder's `decodeItem` (made public) so both paths share one parser and the same limits. `truncated`/`lengthPastEnd` mean "feed more bytes" (return nil); `finish()` throws if a partial item is still buffered at end of source. Tests: every vector split at every byte boundary, several chunk sizes, back-to-back items, trailing partial item, syntax error in stream, file and async-sequence sources. Benchmark `CBORBenchmark` (1,000,000 small maps, release): encode 0.192s, decode 0.320s; quick mode (10,000 maps) runs in `scripts/check.sh`. 145 unit tests green locally.
+- **Next step:** M8 documentation + 0.1.0 — README API guide with examples verified against the real API, `CHANGELOG.md`, tag `v0.1.0`.
 - **Blocked on:** nothing.
 
 ## Notes
@@ -33,3 +33,4 @@
 - 2026-12-03: M4 done — `Diagnostic.write` + `Diagnostic.read` (RFC 8949 §8). All 82 vectors' `diagnostic` field matches the writer and reads back to the same value. Fixed writer negint overflow at -2^64 and -0.0 normalization. 103 unit tests green locally.
 - 2026-12-03: M5 done — `Tags` typed helpers for tags 0, 1, 2, 3, 4, 5, 21–23, 24, 32, 33, 34, 55799 (construct + extract), unknown tags pass through. 16 `TagTests` both ways incl. bignum beyond 64 bits. 119 unit tests green locally.
 - 2026-12-03: M6 done — `CBOREncoder`/`CBORDecoder` (structs, enums, optionals, arrays, dicts string+int keys, `Data`, `Date` tag0/tag1/plain, `Decimal` tag4, nested, both key strategies). Fixed `valueAsDecimal` underflow trap (`0 - UInt64` → `0 &-`) that crashed on negative mantissas. Added nested-model-in-both-key-strategies test. 138 unit tests green locally.
+- 2026-12-03: M7 done — `CBORStreamDecoder` (item-by-item from `FileHandle`/`AsyncSequence`, reuses bulk `decodeItem`), 7 stream tests incl. every vector split at every byte boundary, `CBORBenchmark` (1,000,000 maps: encode 0.192s / decode 0.320s) with quick mode in `scripts/check.sh`. 145 unit tests green locally.

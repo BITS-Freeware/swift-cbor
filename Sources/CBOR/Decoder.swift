@@ -66,7 +66,14 @@ public struct CBORValueDecoder: Sendable {
 
     // MARK: - Core decode
 
-    private func decodeItem(_ pos: inout Int, _ bytes: [UInt8], depth: Int) throws -> Value {
+    /// Decode one CBOR item starting at `pos` in `bytes`.
+    ///
+    /// This is the same routine the bulk `decode` uses, exposed so a
+    /// streaming decoder can decode item by item from a buffer that is
+    /// refilled as more data arrives. On success `pos` is advanced just past
+    /// the item. If the item is not yet complete (the buffer ends mid-item)
+    /// it throws `CBORDecodingError(kind: .truncated)`.
+    public func decodeItem(_ pos: inout Int, _ bytes: [UInt8], depth: Int) throws -> Value {
         guard pos < bytes.count else {
             throw CBORDecodingError(kind: .truncated, offset: pos)
         }
