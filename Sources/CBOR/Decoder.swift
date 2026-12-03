@@ -130,6 +130,17 @@ public struct Decoder: Sendable {
         return result
     }
 
+    /// Read a length or count payload and convert it to `Int`. A value that
+    /// cannot be represented as `Int` (for example `UInt64.max`) is reported
+    /// as `lengthPastEnd`: it can never fit in the remaining input.
+    private func readLength(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> Int {
+        let raw = try readUIntPayload(&pos, bytes, ai)
+        guard let length = Int(exactly: raw) else {
+            throw CBORDecodingError(kind: .lengthPastEnd, offset: pos)
+        }
+        return length
+    }
+
     // MARK: - Byte string
 
     private func readByteString(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> Value {
@@ -144,7 +155,12 @@ public struct Decoder: Sendable {
                     pos += 1
                     break
                 }
-                // Each chunk is a definite-length byte string item.
+                // Each chunk must be a definite-length byte string (major
+                // type 2). A chunk of any other major type, or an
+                // indefinite-length chunk, is a syntax error.
+                guard b >> 5 == 2, b & 0x1F != 31 else {
+                    throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
+                }
                 pos += 1 // consume the chunk header byte
                 let chunk = try readDefiniteByteString(&pos, bytes, b & 0x1F)
                 parts.append(contentsOf: chunk)
@@ -156,8 +172,8 @@ public struct Decoder: Sendable {
     }
 
     private func readDefiniteByteString(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> [UInt8] {
-        let length = Int(try readUIntPayload(&pos, bytes, ai))
-        guard pos + length <= bytes.count else {
+        let length = try readLength(&pos, bytes, ai)
+        guard length <= bytes.count - pos else {
             throw CBORDecodingError(kind: .lengthPastEnd, offset: pos)
         }
         let chunk = Array(bytes[pos..<pos + length])
@@ -179,6 +195,12 @@ public struct Decoder: Sendable {
                     pos += 1
                     break
                 }
+                // Each chunk must be a definite-length text string (major
+                // type 3). A chunk of any other major type, or an
+                // indefinite-length chunk, is a syntax error.
+                guard b >> 5 == 3, b & 0x1F != 31 else {
+                    throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
+                }
                 pos += 1 // consume the chunk header byte
                 let chunk = try readDefiniteTextString(&pos, bytes, b & 0x1F)
                 parts.append(contentsOf: chunk)
@@ -196,8 +218,8 @@ public struct Decoder: Sendable {
     }
 
     private func readDefiniteTextString(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> [UInt8] {
-        let length = Int(try readUIntPayload(&pos, bytes, ai))
-        guard pos + length <= bytes.count else {
+        let length = try readLength(&pos, bytes, ai)
+        guard length <= bytes.count - pos else {
             throw CBORDecodingError(kind: .lengthPastEnd, offset: pos)
         }
         let chunk = Array(bytes[pos..<pos + length])
@@ -225,7 +247,7 @@ public struct Decoder: Sendable {
             }
             return .array(items)
         }
-        let count = Int(try readUIntPayload(&pos, bytes, ai))
+        let count = try readLength(&pos, bytes, ai)
         guard depth + 1 <= limits.maxDepth else {
             throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
         }
@@ -258,7 +280,7 @@ public struct Decoder: Sendable {
             }
             return .map(entries)
         }
-        let count = Int(try readUIntPayload(&pos, bytes, ai))
+        let count = try readLength(&pos, bytes, ai)
         guard depth + 1 <= limits.maxDepth else {
             throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
         }
@@ -279,6 +301,15 @@ public struct Decoder: Sendable {
         case 21: return .trueValue
         case 22: return .null
         case 23: return .undefined
+        case 24:
+            // A 1-byte simple value. All 1-byte simple values (0 to 255) are
+            // unassigned in CBOR, so the value is reserved; but a missing
+            // payload byte is a truncation, not a reserved value.
+            guard pos + 1 <= bytes.count else {
+                throw CBORDecodingError(kind: .truncated, offset: pos)
+            }
+            pos += 1
+            throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
         case 25:
             guard pos + 2 <= bytes.count else {
                 throw CBORDecodingError(kind: .truncated, offset: pos)
@@ -306,6 +337,12 @@ public struct Decoder: Sendable {
             }
             pos += 8
             return .double(Double(bitPattern: bits))
+        case 31:
+            // A break stop code is only valid inside an indefinite-length
+            // item; the indefinite loops consume it there. Reaching it here
+            // means it appears at the top level or inside a definite-length
+            // container, which is a syntax error.
+            throw CBORDecodingError(kind: .breakOutsideIndefinite, offset: pos)
         default:
             throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
         }
