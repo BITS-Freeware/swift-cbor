@@ -306,16 +306,16 @@ public struct Decoder: Sendable {
         case 22: return .null
         case 23: return .undefined
         case 24:
-            // A 1-byte simple value (head 0xf8 + payload). All 1-byte simple
-            // values are part of the data model except the reserved
-            // two-byte encodings f8 00, f8 01, f8 18, f8 1f (simple 0, 1,
-            // 24, 31); a missing payload byte is a truncation.
+            // A 1-byte simple value (head 0xf8 + payload). The reserved
+            // encodings are f8 00 (simple 0, redundant with e0), f8 01
+            // (simple 1, redundant with e1), and f8 1f (simple 31,
+            // reserved). All other 1-byte simple values are valid.
             guard pos + 1 <= bytes.count else {
                 throw CBORDecodingError(kind: .truncated, offset: pos)
             }
             let s = bytes[pos]
             pos += 1
-            if s == 0x00 || s == 0x01 || s == 0x18 || s == 0x1f {
+            if s == 0x00 || s == 0x01 || s == 0x1f {
                 throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
             }
             return .simple(s)

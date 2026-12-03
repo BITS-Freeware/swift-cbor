@@ -244,8 +244,9 @@ final class DecoderTests: XCTestCase {
         // It decodes to .simple(0).
         let (value, _) = try! decoder.decode(VectorHarness.hexToBytes("e0"))
         XCTAssertEqual(value, .simple(0))
-        // Reserved two-byte encodings f8 00, f8 01, f8 18, f8 1f are not.
-        for hex in ["f800", "f801", "f818", "f81f"] {
+        // Reserved two-byte encodings f8 00, f8 01, f8 1f are not.
+        // (f8 18 is simple(24), which is valid — see the M4 vector f818.)
+        for hex in ["f800", "f801", "f81f"] {
             XCTAssertThrowsError(try decoder.decode(VectorHarness.hexToBytes(hex))) {
                 XCTAssertEqual(($0 as? CBORDecodingError)?.kind, .reservedAdditionalInfo)
             }

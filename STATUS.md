@@ -1,8 +1,8 @@
 # Status
 
-- **Current milestone:** M3 (done) → M4
-- **Last done:** M3 encoder complete. `Encoder` encodes every RFC 8949 data-model value: integers (shortest form), byte/text strings, arrays, maps, tags, simple values, booleans, null, undefined, and floats (shortest exact form). Two modes: `.preferred` (RFC 8949 §4.2, insertion-order maps) and `.deterministic` (§4.2.1, map keys sorted by encoded bytes). Decoder now preserves tags as `.tag(n, content)` so tagged values round-trip. **Every** `roundtrip: true` vector now byte-matches: 47 via the JSON-oracle conformance test + 19 non-oracle vectors (bignums, special floats, simple values, tags, empty/short bytes, integer-keyed and byte-value maps) via `testNonOracleRoundtripVectorsEncodeToExactHex`. 85 unit tests green locally.
-- **Next step:** M4 diagnostic notation — parse and emit the RFC 8949 diagnostic form (the `diagnostic` field of the vectors), covering the 25 non-constructable vectors (bignum, floats, simple values, tags) that the JSON oracle can't build.
+- **Current milestone:** M4 (done) → M5
+- **Last done:** M4 diagnostic notation complete. `Diagnostic.write` emits RFC 8949 §8 diagnostic form (integers, `h'...'` bytes, `"..."` text, arrays, maps, tags, simple values, booleans, null, undefined, `NaN`/`Infinity`/float spellings, `_` for indefinite lengths). `Diagnostic.read` parses it back. Every vector's `diagnostic` field matches the writer's output and reads back to the same value (82/82). Fixed two writer bugs found by the round-trip test: negint overflow at -2^64 (`n+1` traps) and -0.0 not normalized to `0.0`. 103 unit tests green locally.
+- **Next step:** M5 common tags — typed helpers for tags 0, 1, 2, 3, 4, 5, 21–23, 24, 32, 33, 34, 55799.
 - **Blocked on:** nothing.
 
 ## Notes
@@ -30,3 +30,4 @@
 - 2026-12-02: M2 done — fixed decoder crash on huge declared lengths (`Int(exactly:)` via `readLength`, overflow-safe guards) and added `WellFormednessTests` covering every RFC 8949 Appendix F not-well-formed example (subkinds 1–5 + all "too little data" cases). 75 unit tests green locally.
 - 2026-12-03: M3 done — full `Encoder` (preferred + deterministic), decoder preserves tags, fixed stale test expectations (simple 21 = true, tag 0xffffffff = ai 26, simple 0 representable, inverted conformance assertion). 85 unit tests green locally. Pushed `0f763f0`.
 - 2026-12-03: M3 Done-when fully evidenced — added `testNonOracleRoundtripVectorsEncodeToExactHex` covering the 19 non-oracle `roundtrip: true` vectors (bignums, special floats, simple values, tags, empty/short bytes, integer-keyed and byte-value maps). All 66 roundtrip vectors now byte-match. 85 unit tests green. Pushed `cbb0c96`.
+- 2026-12-03: M4 done — `Diagnostic.write` + `Diagnostic.read` (RFC 8949 §8). All 82 vectors' `diagnostic` field matches the writer and reads back to the same value. Fixed writer negint overflow at -2^64 and -0.0 normalization. 103 unit tests green locally.

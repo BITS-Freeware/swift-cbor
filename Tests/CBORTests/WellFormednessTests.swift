@@ -72,7 +72,8 @@ final class WellFormednessTests: XCTestCase {
     // MARK: - Subkind 2: reserved two-byte encodings of simple values.
 
     func testSubkind2ReservedTwoByteSimple() {
-        for h in ["f800", "f801", "f818", "f81f"] {
+        // f8 18 is simple(24), which is valid (see the M4 vector f818).
+        for h in ["f800", "f801", "f81f"] {
             assertRejects(h, .reservedAdditionalInfo)
         }
     }
