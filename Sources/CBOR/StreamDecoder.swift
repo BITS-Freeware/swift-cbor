@@ -15,19 +15,26 @@ import Foundation
 /// is still incomplete once the buffer exceeds it, `next()` throws
 /// `CBORDecodingError(kind: .sizeLimitExceeded)`, so a peer cannot make the
 /// buffer grow without bound.
+///
+/// A partial item is scanned incrementally (see `ItemScanner`) and decoded
+/// once it is complete, so the total work is linear in the bytes fed however
+/// they are split into chunks.
 public struct CBORStreamDecoder: Sendable {
     private let core: CBORValueDecoder
     private var buffer: [UInt8]
-    private var pos: Int
-    /// Buffer size at the last incomplete parse attempt; the item is not
-    /// parsed again until more bytes arrive.
-    private var incompleteAt: Int
+    /// Index in `buffer` of the first byte not yet consumed. Consumed bytes
+    /// are dropped only once they are at least half the buffer, so draining
+    /// many small items costs linear time overall.
+    private var start: Int
+    /// Progress through the pending item, kept between calls so that each
+    /// `next()` looks only at newly fed bytes.
+    private var scanner: ItemScanner
 
     public init(limits: CBORValueDecoder.Limits = CBORValueDecoder.Limits()) {
         self.core = CBORValueDecoder(limits: limits)
         self.buffer = []
-        self.pos = 0
-        self.incompleteAt = -1
+        self.start = 0
+        self.scanner = ItemScanner()
     }
 
     /// Add a chunk of bytes to the buffer.
@@ -48,39 +55,39 @@ public struct CBORStreamDecoder: Sendable {
     ///   already fed (a truncated item is *not* an error here — it just means
     ///   more data is needed).
     public mutating func next() throws -> Value? {
-        // Drop bytes already consumed by previous items so the buffer only
-        // ever holds the current (partial) item plus freshly fed bytes.
-        if pos > 0 {
-            buffer.removeFirst(pos)
-            pos = 0
-        }
-        guard !buffer.isEmpty else {
+        dropConsumedBytes()
+        guard start < buffer.count else {
             return nil
         }
-        // Nothing new since the last incomplete attempt: do not re-parse.
-        if buffer.count == incompleteAt {
-            return nil
-        }
-        var p = 0
-        do {
-            let value = try core.decodeItem(&p, buffer, depth: 0)
-            guard p <= core.limits.maxInputBytes else {
-                throw CBORDecodingError(kind: .sizeLimitExceeded, offset: 0)
-            }
-            pos = p
-            incompleteAt = -1
-            return value
-        } catch let error as CBORDecodingError
-            where error.kind == .truncated || error.kind == .lengthPastEnd {
+        let pending = buffer.count - start
+        if scanner.scan(buffer, from: start, maxDepth: core.limits.maxDepth) == .incomplete {
             // Not enough bytes yet for a whole item. In streaming mode a
             // declared length that runs past the current buffer is expected:
             // more bytes are on the way, so this is "incomplete", not an
             // error. An item that stays incomplete past `maxInputBytes` is
             // refused; otherwise `finish()` reports a leftover partial item.
-            guard buffer.count <= core.limits.maxInputBytes else {
+            guard pending <= core.limits.maxInputBytes else {
                 throw CBORDecodingError(kind: .sizeLimitExceeded, offset: 0)
             }
-            incompleteAt = buffer.count
+            return nil
+        }
+        // The item is complete, or malformed: decode it once, from its start.
+        var p = start
+        do {
+            let value = try core.decodeItem(&p, buffer, depth: 0)
+            guard p - start <= core.limits.maxInputBytes else {
+                throw CBORDecodingError(kind: .sizeLimitExceeded, offset: 0)
+            }
+            start = p
+            scanner = ItemScanner()
+            return value
+        } catch let error as CBORDecodingError
+            where error.kind == .truncated || error.kind == .lengthPastEnd {
+            // Not reached when the scanner and decoder agree; kept so that a
+            // disagreement means "wait for more bytes", as before.
+            guard pending <= core.limits.maxInputBytes else {
+                throw CBORDecodingError(kind: .sizeLimitExceeded, offset: 0)
+            }
             return nil
         }
     }
@@ -90,12 +97,16 @@ public struct CBORStreamDecoder: Sendable {
     /// - Throws: `CBORDecodingError(kind: .truncated)` if a partial item is
     ///   still in the buffer.
     public mutating func finish() throws {
-        if pos > 0 {
-            buffer.removeFirst(pos)
-            pos = 0
-        }
-        guard buffer.isEmpty else {
+        guard start == buffer.count else {
             throw CBORDecodingError(kind: .truncated, offset: 0)
+        }
+    }
+
+    /// Drop consumed bytes once they make up at least half the buffer.
+    private mutating func dropConsumedBytes() {
+        if start > 0 && start >= buffer.count - start {
+            buffer.removeFirst(start)
+            start = 0
         }
     }
 
