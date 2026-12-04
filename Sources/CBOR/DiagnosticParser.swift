@@ -44,12 +44,6 @@ struct DiagnosticParser {
         case "\"": return try parseText()
         case "-": return try parseNegative()
         case "0"..."9": return try parseNumberOrTag()
-        case "_":
-            // Indefinite-length marker (RFC 8949 section 8). The `Value`
-            // data model normalizes indefinite-length items to definite
-            // length, so skip the marker and parse the item as definite.
-            pos += 1
-            return try parseValue()
         default:
             return try parseKeyword()
         }
@@ -58,7 +52,7 @@ struct DiagnosticParser {
     mutating func parseArray() throws -> Value {
         try expect("[")
         var items: [Value] = []
-        skipWS()
+        skipIndefiniteMarker()
         if peek() == "]" {
             pos += 1
             return .array(items)
@@ -79,22 +73,47 @@ struct DiagnosticParser {
         }
     }
 
-    /// Parse an indefinite-length array: `(_ item, item, ...)`. RFC 8949
-    /// section 8 writes indefinite-length arrays with a `(` ... `)` wrapper
-    /// and a leading `_` marker. The `Value` data model normalizes
-    /// indefinite-length items to definite length, so this returns a plain
-    /// `.array`.
+    /// After `[` or `{`, skip an optional `_` marking an indefinite-length
+    /// array or map (RFC 8949 section 8.1). The `Value` data model does not
+    /// record the length form, so the result is the same as without it.
+    mutating func skipIndefiniteMarker() {
+        skipWS()
+        if peek() == "_" {
+            pos += 1
+            skipWS()
+        }
+    }
+
+    /// Parse an indefinite-length string: `(_ chunk, chunk, ...)`. RFC 8949
+    /// section 8.1 writes an indefinite-length byte or text string as its
+    /// chunks inside `(_` ... `)`. The chunks must all be byte strings or all
+    /// text strings, and the value is their concatenation (`(_ )` with no
+    /// chunks is read as an empty byte string).
     mutating func parseIndefinite() throws -> Value {
         try expect("(")
         try expect("_")
-        var items: [Value] = []
+        var bytes: [UInt8] = []
+        var text = ""
+        var isText: Bool?
         skipWS()
         if peek() == ")" {
             pos += 1
-            return .array(items)
+            return .bytes(bytes)
         }
         while true {
-            items.append(try parseValue())
+            let chunkStart = pos
+            // A chunk is a definite-length string, never a nested `(_`.
+            guard peek() != "(" else { throw DiagnosticError.expected("string chunk", chunkStart) }
+            switch try parseValue() {
+            case .bytes(let b) where isText != true:
+                isText = false
+                bytes.append(contentsOf: b)
+            case .text(let s) where isText != false:
+                isText = true
+                text += s
+            default:
+                throw DiagnosticError.expected("string chunk", chunkStart)
+            }
             skipWS()
             guard let c = peek() else { throw DiagnosticError.unexpectedEnd }
             if c == "," {
@@ -102,7 +121,7 @@ struct DiagnosticParser {
                 skipWS()
             } else if c == ")" {
                 pos += 1
-                return .array(items)
+                return isText == true ? .text(text) : .bytes(bytes)
             } else {
                 throw DiagnosticError.expected(") or ,", pos)
             }
@@ -112,7 +131,7 @@ struct DiagnosticParser {
     mutating func parseMap() throws -> Value {
         try expect("{")
         var entries: [(key: Value, value: Value)] = []
-        skipWS()
+        skipIndefiniteMarker()
         if peek() == "}" {
             pos += 1
             return .map(entries)

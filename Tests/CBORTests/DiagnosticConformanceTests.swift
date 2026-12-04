@@ -19,8 +19,8 @@ import XCTest
 ///
 /// The one indefinite-length vector (`5f42010243030405ff`, diagnostic
 /// `(_ h'0102', h'030405')`) is excluded from the writer test: the `Value`
-/// data model normalizes indefinite-length items to definite length, so the
-/// writer emits `[h'0102', h'030405']`. It is still covered by the reader
+/// data model does not keep chunk boundaries, so the writer emits the
+/// single byte string `h'0102030405'`. It is still covered by the reader
 /// test, which proves the reader accepts the `_` form.
 final class DiagnosticConformanceTests: XCTestCase {
 
@@ -79,11 +79,10 @@ final class DiagnosticConformanceTests: XCTestCase {
             do {
                 let value = try Diagnostic.read(v.diagnostic!)
                 let written = Diagnostic.write(value)
-                // The writer normalizes indefinite-length containers to
-                // definite length (the data model does not distinguish them),
-                // so the one indefinite vector re-emits in definite form.
+                // The data model does not keep chunk boundaries, so the one
+                // indefinite-length byte string re-emits as one byte string.
                 let expected = (v.hex == Self.indefiniteHex)
-                    ? "[h'0102', h'030405']"
+                    ? "h'0102030405'"
                     : v.diagnostic!
                 if written != expected {
                     failures.append("\(v.hex): read+write \(written), expected \(expected)")
@@ -98,14 +97,28 @@ final class DiagnosticConformanceTests: XCTestCase {
         XCTAssertEqual(checked, 23, "expected 23 diagnostic vectors, got \(checked)")
     }
 
-    /// The reader must accept the indefinite-length `_` form and produce the
-    /// same value as the definite-length form (the data model normalizes
-    /// indefinite to definite length).
+    /// The reader must accept the indefinite-length `_` forms and produce the
+    /// same value as the bytes they stand for. RFC 8949 section 8.1:
+    /// `(_ h'0123', h'4567')` is an indefinite-length byte string (its value
+    /// is the concatenation of the chunks), and `[_ ...]` / `{_ ...}` are
+    /// indefinite-length arrays and maps.
     func testReaderAcceptsIndefiniteMarker() throws {
         let indefinite = try Diagnostic.read("(_ h'0102', h'030405')")
-        let definite = try Diagnostic.read("[h'0102', h'030405']")
-        XCTAssertEqual(indefinite, definite,
-                       "indefinite and definite forms must parse to the same value")
-        XCTAssertEqual(indefinite, .array([.bytes([0x01, 0x02]), .bytes([0x03, 0x04, 0x05])]))
+        XCTAssertEqual(indefinite, .bytes([0x01, 0x02, 0x03, 0x04, 0x05]))
+        XCTAssertEqual(indefinite, try CBORValueDecoder().decode(VectorHarness.hexToBytes(Self.indefiniteHex)).value)
+        XCTAssertEqual(try Diagnostic.read(#"(_ "strea", "ming")"#), .text("streaming"))
+        XCTAssertEqual(try Diagnostic.read("[_ ]"), .array([]))
+        XCTAssertEqual(try Diagnostic.read("{_ }"), .map([]))
+        XCTAssertEqual(try Diagnostic.read("[_ 1, [2, 3], [_ 4, 5]]"),
+                       try CBORValueDecoder().decode(VectorHarness.hexToBytes("9f018202039f0405ffff")).value)
+        XCTAssertEqual(try Diagnostic.read(#"{_ "a": 1, "b": [_ ]}"#),
+                       try CBORValueDecoder().decode(VectorHarness.hexToBytes("bf61610161629fffff")).value)
+        XCTAssertEqual(try Diagnostic.read("[1, [_ 2]]"), .array([.uint(1), .array([.uint(2)])]))
+    }
+
+    func testReaderRefusesMisplacedIndefiniteMarker() {
+        for text in ["(_ h'01', \"a\")", "(_ 1)", "(_ [])", "_ 1", "[1, _ 2]", "{1: _ 2}", "(h'01')", "(_ (_ h'01'))"] {
+            XCTAssertThrowsError(try Diagnostic.read(text), text)
+        }
     }
 }
