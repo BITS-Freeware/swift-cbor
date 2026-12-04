@@ -3,11 +3,14 @@ import Foundation
 /// Encodes a `Value` to CBOR bytes (RFC 8949).
 ///
 /// Two modes are supported:
-/// - `.preferred`: preferred serialization (RFC 8949 §4.2) — shortest integer
+/// - `.preferred`: preferred serialization (RFC 8949 §4.1) — shortest integer
 ///   and float forms, definite-length containers, map keys in insertion order.
 /// - `.deterministic`: deterministic encoding (RFC 8949 §4.2.1) — preferred
-///   serialization plus map keys sorted by their encoded bytes, and NaN
-///   reduced to its shortest form (`f97e00` for the default NaN).
+///   serialization plus map keys sorted by their encoded bytes.
+///
+/// Both modes write a NaN in the shortest form that keeps its sign and
+/// payload (`f97e00` for the default quiet NaN), as RFC 8949 section 4.1
+/// prefers.
 ///
 /// Nesting deeper than `maxDepth` (default 256) throws `CBOREncodingError`.
 public struct CBORValueEncoder: Sendable {
@@ -195,9 +198,10 @@ public struct CBORValueEncoder: Sendable {
     /// If `d` is exactly representable as a Float16, return it; else nil.
     private func shortestHalf(for d: Double) -> UInt16? {
         let h = Float16(d)
-        if d.isNaN, mode == .deterministic {
-            // RFC 8949 section 4.2.2 (deterministic only): NaN reduces to the shortest form that
-            // keeps its sign and payload (the default quiet NaN is f97e00).
+        if d.isNaN {
+            // RFC 8949 section 4.1: a NaN takes a shorter form only when
+            // zero-padding its significand gives back the same NaN (sign and
+            // payload kept); the default quiet NaN becomes f97e00.
             return Double(h).bitPattern == d.bitPattern ? h.bitPattern : nil
         }
         guard Double(h) == d else { return nil }
@@ -209,7 +213,7 @@ public struct CBORValueEncoder: Sendable {
     /// If `d` is exactly representable as a Float32, return it; else nil.
     private func shortestSingle(for d: Double) -> UInt32? {
         let s = Float32(d)
-        if d.isNaN, mode == .deterministic {
+        if d.isNaN {
             return Double(s).bitPattern == d.bitPattern ? s.bitPattern : nil
         }
         guard Double(s) == d else { return nil }
@@ -219,7 +223,7 @@ public struct CBORValueEncoder: Sendable {
     /// If `f` is exactly representable as a Float16, return its bits; else nil.
     private func shortestHalf(for f: Float32) -> UInt16? {
         let h = Float16(f)
-        if f.isNaN, mode == .deterministic {
+        if f.isNaN {
             return Double(h).bitPattern == Double(f).bitPattern ? h.bitPattern : nil
         }
         guard Double(h) == Double(f) else { return nil }
