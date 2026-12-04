@@ -33,10 +33,10 @@ final class HostileInputTests: XCTestCase {
     // MARK: - Codable
 
     private struct AnyKeys: Decodable {
-        let count: Int
+        let keys: [Int?]
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: AnyKey.self)
-            count = c.allKeys.count
+            keys = c.allKeys.map(\.intValue)
         }
     }
 
@@ -48,14 +48,15 @@ final class HostileInputTests: XCTestCase {
     }
 
     func testHugeNegativeIntegerKeyDoesNotTrap() throws {
-        // {-(2^63) - 1 ... }: negint payloads at and above 2^63.
-        for payload: [UInt8] in [
-            [0x80, 0, 0, 0, 0, 0, 0, 0],
-            [0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
-            [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF],
+        // Negative integer keys -(n + 1) for n = 2^63, 2^63 - 1 and 2^64 - 1.
+        // Only n = 2^63 - 1 (Int.min) fits in Int; the others are left out.
+        for (payload, expected): ([UInt8], [Int?]) in [
+            ([0x80, 0, 0, 0, 0, 0, 0, 0], []),
+            ([0x7F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], [Int.min]),
+            ([0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], []),
         ] {
             let bytes: [UInt8] = [0xA1, 0x3B] + payload + [0x01]
-            XCTAssertNoThrow(try CBORDecoder().decode(AnyKeys.self, from: bytes))
+            XCTAssertEqual(try CBORDecoder().decode(AnyKeys.self, from: bytes).keys, expected)
         }
     }
 
