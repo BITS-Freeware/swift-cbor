@@ -16,7 +16,11 @@
 
 ## Needs the Maintainer
 
-- Nothing.
+- Decide on renaming `Value` (generic name that collides with client types) to e.g. `CBORValue` (breaking).
+- Decide how to support Intel Macs: `Value.half(Float16)` is unavailable on x86_64 macOS (breaking to change the case).
+- Duplicate map keys are accepted silently; decide whether to add a strict mode.
+- `appendix_a.json` has no upstream license/notice file next to it; add the upstream project's license text.
+- Stream decoder re-parses a partial item from its start when bytes arrive (cost bounded by `maxInputBytes`); a resumable parser is a larger redesign (docs/decisions/0004).
 
 ## Log
 
@@ -36,3 +40,4 @@
 - 2026-12-03: M7 done — `CBORStreamDecoder` (item-by-item from `FileHandle`/`AsyncSequence`, reuses bulk `decodeItem`), 7 stream tests incl. every vector split at every byte boundary, `CBORBenchmark` (1,000,000 maps: encode 0.192s / decode 0.320s) with quick mode in `scripts/check.sh`. 145 unit tests green locally. Pushed `cae7303`; Linux leg failed (Swift 5.10 won't infer `AsyncSequence`/`AsyncIteratorProtocol` nested types) — added explicit `Element`/`AsyncIterator` typealiases to `CBORAsyncItems`/`CBORAsyncItemsIterator` (`78f3229`) and the test helper `ArrayAsyncSequence`/`ArrayAsyncIterator` (`957fa86`). CI green on both legs (run 47162671818).
 - 2026-12-03: M8 done — README API guide (all examples verified against the real API), `CHANGELOG.md` for 0.1.0, `READMEExampleTests` (9 tests) locking the README examples to the public surface. 154 unit tests green locally. Pushed docs (`5d23e78`, `c1e6d2c`); CI green on both legs for `c1e6d2c` (run 47164372869). Tagged and pushed `v0.1.0` at `c1e6d2c`. All milestones complete; "Move to BITS-Freeware" listed under Needs the Maintainer.
 - 2026-12-03: moved to BITS-Freeware/swift-cbor.
+- 2026-12-04: audit fixes — tag depth limit, allKeys trap, linear Codable maps, stream maxInputBytes, encoder/diagnostic depth limits, deterministic NaN, non-product benchmark, Sendable; 14 new hostile-input tests (168 total).
