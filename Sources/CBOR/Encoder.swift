@@ -180,6 +180,10 @@ public struct CBORValueEncoder: Sendable {
     private func writeSimple(_ s: UInt8, into out: inout [UInt8]) throws {
         if s <= 23 {
             out.append(0xe0 | s)
+        } else if s < 32 {
+            // RFC 8949 section 3.3: simple values 24...31 are reserved and
+            // f8 followed by a byte below 32 is not well-formed.
+            throw CBOREncodingError(kind: .reservedSimpleValue(s))
         } else {
             out.append(0xf8)
             out.append(s)
@@ -229,6 +233,8 @@ public struct CBOREncodingError: Error, Equatable, CustomStringConvertible {
     public enum Kind: Equatable, Sendable {
         /// The value nests deeper than the encoder's `maxDepth`.
         case depthLimitExceeded
+        /// A simple value in 24...31, which has no well-formed encoding.
+        case reservedSimpleValue(UInt8)
     }
 
     public let kind: Kind

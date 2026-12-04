@@ -320,16 +320,16 @@ public struct CBORValueDecoder: Sendable {
         case 22: return .null
         case 23: return .undefined
         case 24:
-            // A 1-byte simple value (head 0xf8 + payload). The reserved
-            // encodings are f8 00 (simple 0, redundant with e0), f8 01
-            // (simple 1, redundant with e1), and f8 1f (simple 31,
-            // reserved). All other 1-byte simple values are valid.
+            // A 1-byte simple value (head 0xf8 + payload). RFC 8949
+            // section 3.3: a payload below 32 is not well-formed (values
+            // 0...23 have a one-byte form and 24...31 are reserved), so
+            // every simple value has exactly one encoding.
             guard pos + 1 <= bytes.count else {
                 throw CBORDecodingError(kind: .truncated, offset: pos)
             }
             let s = bytes[pos]
             pos += 1
-            if s == 0x00 || s == 0x01 || s == 0x1f {
+            if s < 0x20 {
                 throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
             }
             return .simple(s)
