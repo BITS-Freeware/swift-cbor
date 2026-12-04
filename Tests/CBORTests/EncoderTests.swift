@@ -93,7 +93,14 @@ final class EncoderTests: XCTestCase {
         XCTAssertEqual(try enc.encode(.simple(21)), [0xf5])
         // ai 24: 0xf8 + s.
         XCTAssertEqual(try enc.encode(.simple(23)), [0xf7])
-        XCTAssertEqual(try enc.encode(.simple(24)), [0xf8, 0x18])
+        // Simple values 24...31 have no well-formed encoding (RFC 8949
+        // section 3.3: f8 followed by a byte below 32 is not well-formed).
+        for s: UInt8 in 24...31 {
+            XCTAssertThrowsError(try enc.encode(.simple(s))) {
+                XCTAssertEqual(($0 as? CBOREncodingError)?.kind, .reservedSimpleValue(s))
+            }
+        }
+        XCTAssertEqual(try enc.encode(.simple(32)), [0xf8, 0x20])
         XCTAssertEqual(try enc.encode(.simple(255)), [0xf8, 0xff])
         // Booleans, null, undefined.
         XCTAssertEqual(try enc.encode(.falseValue), [0xf4])
@@ -218,7 +225,6 @@ final class EncoderTests: XCTestCase {
             // Simple values and undefined.
             (.undefined, [0xf7]),
             (.simple(16), [0xf0]),
-            (.simple(24), [0xf8, 0x18]),
             (.simple(255), [0xf8, 0xff]),
             // Tags with various content.
             (.tag(0, .text("2013-03-21T20:04:00Z")),
@@ -280,9 +286,11 @@ final class EncoderTests: XCTestCase {
             if depth >= 3 { return .tag(0, .null) }
             return .tag(rng.next() % 1000, randomValue(&rng, depth: depth + 1))
         case 7:
-            // Simple values: 0...21 or 23...255 (22 is unassigned).
-            let r = rng.next() % 255
-            return .simple(r < 22 ? UInt8(r) : UInt8(r + 1))
+            // Simple values with their own encoding: 0...19 and 32...255.
+            // (20...23 are false/true/null/undefined, generated below, and
+            // 24...31 are reserved by RFC 8949 section 3.3.)
+            let r = rng.next() % 244
+            return .simple(r < 20 ? UInt8(r) : UInt8(r + 12))
         case 8: return .falseValue
         case 9: return .trueValue
         case 10: return .null

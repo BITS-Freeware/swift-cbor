@@ -2,8 +2,8 @@ import Foundation
 
 /// Errors from decoding CBOR. Every case carries the byte offset where the
 /// problem was found.
-public struct CBORDecodingError: Error, CustomStringConvertible {
-    public enum Kind: Equatable {
+public struct CBORDecodingError: Error, Sendable, CustomStringConvertible {
+    public enum Kind: Equatable, Sendable {
         case truncated
         case reservedAdditionalInfo
         case breakOutsideIndefinite
@@ -29,7 +29,7 @@ public struct CBORDecodingError: Error, CustomStringConvertible {
 public struct CBORValueDecoder: Sendable {
     /// Limits on the decoded data.
     public struct Limits: Sendable {
-        /// Maximum nesting depth of arrays and maps.
+        /// Maximum nesting depth of arrays, maps and tags.
         public var maxDepth: Int
         /// Maximum total size in bytes of the input.
         public var maxInputBytes: Int
@@ -98,7 +98,12 @@ public struct CBORValueDecoder: Sendable {
         case 6:
             // A tag: read the tag number, then decode the tagged item.
             let tag = try readUIntPayload(&pos, bytes, ai)
-            let content = try decodeItem(&pos, bytes, depth: depth)
+            // A tag nests its content one level deeper, like an array does,
+            // so a long run of tag headers cannot exhaust the stack.
+            guard depth + 1 <= limits.maxDepth else {
+                throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
+            }
+            let content = try decodeItem(&pos, bytes, depth: depth + 1)
             return .tag(tag, content)
         case 7:
             return try readSimple(&pos, bytes, ai)
@@ -209,16 +214,18 @@ public struct CBORValueDecoder: Sendable {
                     throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
                 }
                 pos += 1 // consume the chunk header byte
+                // Each chunk must be valid UTF-8 on its own (RFC 8949
+                // section 3.2.3): a chunk cannot split a code point.
                 let chunk = try readDefiniteTextString(&pos, bytes, b & 0x1F)
+                guard UTF8Text.isValid(chunk[...]) else {
+                    throw CBORDecodingError(kind: .invalidUTF8, offset: pos)
+                }
                 parts.append(contentsOf: chunk)
             }
-            guard let s = String(bytes: parts, encoding: .utf8) else {
-                throw CBORDecodingError(kind: .invalidUTF8, offset: pos)
-            }
-            return .text(s)
+            return .text(String(decoding: parts, as: Unicode.UTF8.self))
         }
         let chunk = try readDefiniteTextString(&pos, bytes, ai)
-        guard let s = String(bytes: chunk, encoding: .utf8) else {
+        guard let s = UTF8Text.string(chunk[...]) else {
             throw CBORDecodingError(kind: .invalidUTF8, offset: pos)
         }
         return .text(s)
@@ -313,16 +320,16 @@ public struct CBORValueDecoder: Sendable {
         case 22: return .null
         case 23: return .undefined
         case 24:
-            // A 1-byte simple value (head 0xf8 + payload). The reserved
-            // encodings are f8 00 (simple 0, redundant with e0), f8 01
-            // (simple 1, redundant with e1), and f8 1f (simple 31,
-            // reserved). All other 1-byte simple values are valid.
+            // A 1-byte simple value (head 0xf8 + payload). RFC 8949
+            // section 3.3: a payload below 32 is not well-formed (values
+            // 0...23 have a one-byte form and 24...31 are reserved), so
+            // every simple value has exactly one encoding.
             guard pos + 1 <= bytes.count else {
                 throw CBORDecodingError(kind: .truncated, offset: pos)
             }
             let s = bytes[pos]
             pos += 1
-            if s == 0x00 || s == 0x01 || s == 0x1f {
+            if s < 0x20 {
                 throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
             }
             return .simple(s)

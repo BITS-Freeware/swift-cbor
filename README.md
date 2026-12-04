@@ -2,7 +2,8 @@
 
 CBOR (RFC 8949) for Swift: encode and decode the full data model, deterministic
 encoding, diagnostic notation, and `Codable` support. No dependencies. Works on
-macOS, iOS and Linux.
+macOS (Apple Silicon), iOS and Linux. `Value.half` uses `Float16`, which Swift
+does not provide on Intel Macs (x86_64 macOS), so the package does not build there.
 
 License: MIT.
 
@@ -79,14 +80,15 @@ let (value, end) = try decoder.decode(bytes)
 // `value` is the decoded item; `end` is the offset just past it.
 ```
 
-Limits guard against hostile input (deep nesting, absurd declared lengths):
+Limits guard against hostile input (deep nesting of arrays, maps and tags,
+absurd declared lengths). `maxDepth` defaults to 100:
 
 ```swift
 let strict = CBORValueDecoder(limits: .init(maxDepth: 32, maxInputBytes: 1 << 20))
 ```
 
 Errors are `CBORDecodingError`, with a `kind` (`.truncated`, `.lengthPastEnd`,
-`.badUTF8`, `.depthExceeded`, …) and the byte `offset` where the problem was
+`.invalidUTF8`, `.depthLimitExceeded`, …) and the byte `offset` where the problem was
 found.
 
 ## Diagnostic notation
@@ -97,6 +99,12 @@ found.
 let text = Diagnostic.write(value)      // e.g. "123" or "h'010203'"
 let back = try Diagnostic.read(text)    // round-trips to the same Value
 ```
+
+Both directions are depth-limited (`maxDepth`, default 256): `read` throws
+`DiagnosticError.depthLimitExceeded`, `write` prints `...` for anything deeper
+and `writeChecked` throws instead. `CBORValueEncoder` likewise throws
+`CBOREncodingError` for values nested deeper than its `maxDepth` (default 256).
+`CBORDecoder` takes the same `limits` as `CBORValueDecoder`.
 
 ## Codable
 
@@ -176,7 +184,12 @@ for try await value in CBORStreamDecoder.items(from: asyncChunks) {
 ```
 
 The streaming decoder reuses the bulk decoder's item path, so it accepts exactly
-the same input and enforces the same `limits`.
+the same input and enforces the same `limits`. `maxInputBytes` bounds the size of
+each item, as it bounds the whole input in the bulk decoder: an item larger
+than that, or still incomplete once that many of its bytes are buffered,
+makes `next()` throw `.sizeLimitExceeded`. A partial item is scanned incrementally
+and decoded once complete, so the work is linear in the bytes fed however they
+are chunked.
 
 ## Performance
 
@@ -188,7 +201,9 @@ A benchmark encodes and decodes 1,000,000 small maps in release mode. See
 The package is held to the public CBOR test vectors (RFC 8949 Appendix A),
 vendored under `Tests/CBORTests/Conformance/test-vectors/`. Every vector decodes
 to its expected value, every round-trip vector re-encodes to the exact bytes, and
-every vector's diagnostic field matches the writer.
+every vector's diagnostic field matches the writer. The one exception is `f818`
+(simple(24)): the vectors date from RFC 7049, and RFC 8949 section 3.3 makes a
+two-byte simple value below 32 not well-formed, so the decoder refuses it.
 
 ## Roadmap
 

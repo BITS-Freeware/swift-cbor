@@ -16,7 +16,7 @@ import Foundation
 public final class CBOREncoder: Encoder {
 
     /// How a `Date` is encoded.
-    public enum DateEncodingStrategy {
+    public enum DateEncodingStrategy: Sendable {
         /// Tag 0 with an RFC 3339 text string.
         case tag0
         /// Tag 1 with epoch seconds as a float.
@@ -26,7 +26,7 @@ public final class CBOREncoder: Encoder {
     }
 
     /// How map keys are written.
-    public enum KeyStrategy {
+    public enum KeyStrategy: Sendable {
         /// Keys are the `CodingKeys` names (text).
         case byName
         /// Keys are the `CodingKeys` integer raw values (COSE/CWT style).
