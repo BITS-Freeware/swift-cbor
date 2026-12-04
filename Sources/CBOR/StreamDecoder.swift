@@ -11,15 +11,23 @@ import Foundation
 ///
 /// The decoder reuses `CBORValueDecoder.decodeItem`, so it accepts exactly the
 /// same input the bulk decoder does and enforces the same `limits`.
+/// `limits.maxInputBytes` bounds the bytes buffered for one item: if an item
+/// is still incomplete once the buffer exceeds it, `next()` throws
+/// `CBORDecodingError(kind: .sizeLimitExceeded)`, so a peer cannot make the
+/// buffer grow without bound.
 public struct CBORStreamDecoder: Sendable {
     private let core: CBORValueDecoder
     private var buffer: [UInt8]
     private var pos: Int
+    /// Buffer size at the last incomplete parse attempt; the item is not
+    /// parsed again until more bytes arrive.
+    private var incompleteAt: Int
 
     public init(limits: CBORValueDecoder.Limits = CBORValueDecoder.Limits()) {
         self.core = CBORValueDecoder(limits: limits)
         self.buffer = []
         self.pos = 0
+        self.incompleteAt = -1
     }
 
     /// Add a chunk of bytes to the buffer.
@@ -49,17 +57,30 @@ public struct CBORStreamDecoder: Sendable {
         guard !buffer.isEmpty else {
             return nil
         }
+        // Nothing new since the last incomplete attempt: do not re-parse.
+        if buffer.count == incompleteAt {
+            return nil
+        }
         var p = 0
         do {
             let value = try core.decodeItem(&p, buffer, depth: 0)
+            guard p <= core.limits.maxInputBytes else {
+                throw CBORDecodingError(kind: .sizeLimitExceeded, offset: 0)
+            }
             pos = p
+            incompleteAt = -1
             return value
         } catch let error as CBORDecodingError
             where error.kind == .truncated || error.kind == .lengthPastEnd {
             // Not enough bytes yet for a whole item. In streaming mode a
             // declared length that runs past the current buffer is expected:
             // more bytes are on the way, so this is "incomplete", not an
-            // error. (A genuinely absurd length is caught by `finish()`.)
+            // error. An item that stays incomplete past `maxInputBytes` is
+            // refused; otherwise `finish()` reports a leftover partial item.
+            guard buffer.count <= core.limits.maxInputBytes else {
+                throw CBORDecodingError(kind: .sizeLimitExceeded, offset: 0)
+            }
+            incompleteAt = buffer.count
             return nil
         }
     }

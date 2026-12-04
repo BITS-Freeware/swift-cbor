@@ -1,8 +1,8 @@
 import Foundation
 
 /// Errors thrown by the `Codable` layer (`CBOREncoder` / `CBORDecoder`).
-public struct CBORCodableError: Error, CustomStringConvertible {
-    public enum Kind: Equatable {
+public struct CBORCodableError: Error, Sendable, CustomStringConvertible {
+    public enum Kind: Equatable, Sendable {
         /// The CBOR value is not the type the Swift type asked for.
         case typeMismatch(String)
         /// A requested key or index was not present.

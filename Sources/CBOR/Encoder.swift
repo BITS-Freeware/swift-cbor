@@ -6,29 +6,37 @@ import Foundation
 /// - `.preferred`: preferred serialization (RFC 8949 §4.2) — shortest integer
 ///   and float forms, definite-length containers, map keys in insertion order.
 /// - `.deterministic`: deterministic encoding (RFC 8949 §4.2.1) — preferred
-///   serialization plus map keys sorted by their encoded bytes.
-public struct CBORValueEncoder {
-    public enum Mode {
+///   serialization plus map keys sorted by their encoded bytes, and NaN
+///   reduced to its shortest form (`f97e00` for the default NaN).
+///
+/// Nesting deeper than `maxDepth` (default 256) throws `CBOREncodingError`.
+public struct CBORValueEncoder: Sendable {
+    public enum Mode: Sendable {
         case preferred
         case deterministic
     }
 
     private let mode: Mode
+    /// Maximum nesting depth of arrays, maps and tags. A deeper value makes
+    /// `encode` throw `CBOREncodingError(kind: .depthLimitExceeded)` instead
+    /// of overflowing the stack.
+    public let maxDepth: Int
 
-    public init(mode: Mode = .preferred) {
+    public init(mode: Mode = .preferred, maxDepth: Int = 256) {
         self.mode = mode
+        self.maxDepth = maxDepth
     }
 
     /// Encode a value to CBOR bytes.
     public func encode(_ value: Value) throws -> [UInt8] {
         var out: [UInt8] = []
-        try encodeValue(value, into: &out)
+        try encodeValue(value, depth: 0, into: &out)
         return out
     }
 
     // MARK: - Value dispatch
 
-    private func encodeValue(_ value: Value, into out: inout [UInt8]) throws {
+    private func encodeValue(_ value: Value, depth: Int, into out: inout [UInt8]) throws {
         switch value {
         case .uint(let u):
             try writeHead(major: 0, n: u, into: &out)
@@ -43,20 +51,23 @@ public struct CBORValueEncoder {
             try writeHead(major: 3, n: UInt64(utf8.count), into: &out)
             out.append(contentsOf: utf8)
         case .array(let items):
+            try checkDepth(depth)
             try writeHead(major: 4, n: UInt64(items.count), into: &out)
             for item in items {
-                try encodeValue(item, into: &out)
+                try encodeValue(item, depth: depth + 1, into: &out)
             }
         case .map(let entries):
-            let ordered = orderedEntries(entries)
+            try checkDepth(depth)
+            let ordered = try orderedEntries(entries, depth: depth + 1)
             try writeHead(major: 5, n: UInt64(ordered.count), into: &out)
             for (key, val) in ordered {
-                try encodeValue(key, into: &out)
-                try encodeValue(val, into: &out)
+                try encodeValue(key, depth: depth + 1, into: &out)
+                try encodeValue(val, depth: depth + 1, into: &out)
             }
         case .tag(let n, let content):
+            try checkDepth(depth)
             try writeHead(major: 6, n: n, into: &out)
-            try encodeValue(content, into: &out)
+            try encodeValue(content, depth: depth + 1, into: &out)
         case .simple(let s):
             try writeSimple(s, into: &out)
         case .falseValue:
@@ -99,12 +110,24 @@ public struct CBORValueEncoder {
     /// Return the map entries in the order the encoder writes them.
     /// `.preferred` keeps insertion order; `.deterministic` sorts by the
     /// encoded bytes of each key (RFC 8949 §4.2.1).
-    private func orderedEntries(_ entries: [(key: Value, value: Value)]) -> [(key: Value, value: Value)] {
+    private func orderedEntries(_ entries: [(key: Value, value: Value)],
+                                depth: Int) throws -> [(key: Value, value: Value)] {
         guard mode == .deterministic else { return entries }
-        return entries.sorted { a, b in
-            let ka = (try? encode(a.key)) ?? []
-            let kb = (try? encode(b.key)) ?? []
-            return lexicographicallyLess(ka, kb)
+        // Encode each key once, then sort on the cached bytes.
+        var keyed: [(bytes: [UInt8], entry: (key: Value, value: Value))] = []
+        keyed.reserveCapacity(entries.count)
+        for entry in entries {
+            var bytes: [UInt8] = []
+            try encodeValue(entry.key, depth: depth, into: &bytes)
+            keyed.append((bytes, entry))
+        }
+        keyed.sort { lexicographicallyLess($0.bytes, $1.bytes) }
+        return keyed.map { $0.entry }
+    }
+
+    private func checkDepth(_ depth: Int) throws {
+        guard depth < maxDepth else {
+            throw CBOREncodingError(kind: .depthLimitExceeded)
         }
     }
 
@@ -168,6 +191,11 @@ public struct CBORValueEncoder {
     /// If `d` is exactly representable as a Float16, return it; else nil.
     private func shortestHalf(for d: Double) -> UInt16? {
         let h = Float16(d)
+        if d.isNaN, mode == .deterministic {
+            // RFC 8949 section 4.2.2 (deterministic only): NaN reduces to the shortest form that
+            // keeps its sign and payload (the default quiet NaN is f97e00).
+            return Double(h).bitPattern == d.bitPattern ? h.bitPattern : nil
+        }
         guard Double(h) == d else { return nil }
         // Preserve -0.0: Float16(-0.0) == -0.0, and Double(-0.0) == -0.0, so
         // the equality above holds and the sign is kept in h's bit pattern.
@@ -177,6 +205,9 @@ public struct CBORValueEncoder {
     /// If `d` is exactly representable as a Float32, return it; else nil.
     private func shortestSingle(for d: Double) -> UInt32? {
         let s = Float32(d)
+        if d.isNaN, mode == .deterministic {
+            return Double(s).bitPattern == d.bitPattern ? s.bitPattern : nil
+        }
         guard Double(s) == d else { return nil }
         return s.bitPattern
     }
@@ -184,8 +215,29 @@ public struct CBORValueEncoder {
     /// If `f` is exactly representable as a Float16, return its bits; else nil.
     private func shortestHalf(for f: Float32) -> UInt16? {
         let h = Float16(f)
+        if f.isNaN, mode == .deterministic {
+            return Double(h).bitPattern == Double(f).bitPattern ? h.bitPattern : nil
+        }
         guard Double(h) == Double(f) else { return nil }
         return h.bitPattern
     }
 }
 
+
+/// Errors from encoding a `Value` to CBOR.
+public struct CBOREncodingError: Error, Equatable, CustomStringConvertible {
+    public enum Kind: Equatable, Sendable {
+        /// The value nests deeper than the encoder's `maxDepth`.
+        case depthLimitExceeded
+    }
+
+    public let kind: Kind
+
+    public init(kind: Kind) {
+        self.kind = kind
+    }
+
+    public var description: String {
+        "CBOR encoding error \(kind)"
+    }
+}

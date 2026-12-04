@@ -2,8 +2,8 @@ import Foundation
 
 /// Errors from decoding CBOR. Every case carries the byte offset where the
 /// problem was found.
-public struct CBORDecodingError: Error, CustomStringConvertible {
-    public enum Kind: Equatable {
+public struct CBORDecodingError: Error, Sendable, CustomStringConvertible {
+    public enum Kind: Equatable, Sendable {
         case truncated
         case reservedAdditionalInfo
         case breakOutsideIndefinite
@@ -29,7 +29,7 @@ public struct CBORDecodingError: Error, CustomStringConvertible {
 public struct CBORValueDecoder: Sendable {
     /// Limits on the decoded data.
     public struct Limits: Sendable {
-        /// Maximum nesting depth of arrays and maps.
+        /// Maximum nesting depth of arrays, maps and tags.
         public var maxDepth: Int
         /// Maximum total size in bytes of the input.
         public var maxInputBytes: Int
@@ -98,7 +98,12 @@ public struct CBORValueDecoder: Sendable {
         case 6:
             // A tag: read the tag number, then decode the tagged item.
             let tag = try readUIntPayload(&pos, bytes, ai)
-            let content = try decodeItem(&pos, bytes, depth: depth)
+            // A tag nests its content one level deeper, like an array does,
+            // so a long run of tag headers cannot exhaust the stack.
+            guard depth + 1 <= limits.maxDepth else {
+                throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
+            }
+            let content = try decodeItem(&pos, bytes, depth: depth + 1)
             return .tag(tag, content)
         case 7:
             return try readSimple(&pos, bytes, ai)
