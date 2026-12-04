@@ -214,16 +214,18 @@ public struct CBORValueDecoder: Sendable {
                     throw CBORDecodingError(kind: .reservedAdditionalInfo, offset: pos)
                 }
                 pos += 1 // consume the chunk header byte
+                // Each chunk must be valid UTF-8 on its own (RFC 8949
+                // section 3.2.3): a chunk cannot split a code point.
                 let chunk = try readDefiniteTextString(&pos, bytes, b & 0x1F)
+                guard UTF8Text.isValid(chunk[...]) else {
+                    throw CBORDecodingError(kind: .invalidUTF8, offset: pos)
+                }
                 parts.append(contentsOf: chunk)
             }
-            guard let s = String(bytes: parts, encoding: .utf8) else {
-                throw CBORDecodingError(kind: .invalidUTF8, offset: pos)
-            }
-            return .text(s)
+            return .text(String(decoding: parts, as: Unicode.UTF8.self))
         }
         let chunk = try readDefiniteTextString(&pos, bytes, ai)
-        guard let s = String(bytes: chunk, encoding: .utf8) else {
+        guard let s = UTF8Text.string(chunk[...]) else {
             throw CBORDecodingError(kind: .invalidUTF8, offset: pos)
         }
         return .text(s)
