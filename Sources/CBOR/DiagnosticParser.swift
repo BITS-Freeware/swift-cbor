@@ -2,14 +2,16 @@ import Foundation
 
 // MARK: - Reader implementation
 
+/// Works on Unicode scalars, not `Character`s: a combining mark after a quote
+/// or a hex digit would otherwise merge with it into one grapheme and hide it.
 struct DiagnosticParser {
-    let chars: [Character]
+    let chars: [Unicode.Scalar]
     var pos: Int
     let maxDepth: Int
     var depth = 0
 
     init(text: String, maxDepth: Int) {
-        self.chars = Array(text)
+        self.chars = Array(text.unicodeScalars)
         self.pos = 0
         self.maxDepth = maxDepth
     }
@@ -27,7 +29,7 @@ struct DiagnosticParser {
         }
     }
 
-    mutating func peek() -> Character? { atEnd ? nil : chars[pos] }
+    mutating func peek() -> Unicode.Scalar? { atEnd ? nil : chars[pos] }
 
     /// Parse a value starting at the current position (after whitespace).
     mutating func parseValue() throws -> Value {
@@ -161,26 +163,19 @@ struct DiagnosticParser {
         guard let h = peek(), h == "h" else { throw DiagnosticError.expected("h", pos) }
         pos += 1
         try expect("'")
-        var hex = ""
+        var nibbles: [Int] = []
         while let c = peek(), c != "'" {
-            guard c.isHexDigit else { throw DiagnosticError.badHex(pos) }
-            hex.append(c)
+            guard let d = c.hexValue else { throw DiagnosticError.badHex(pos) }
+            nibbles.append(d)
             pos += 1
         }
         guard let q = peek(), q == "'" else { throw DiagnosticError.unexpectedEnd }
         pos += 1
-        if hex.count % 2 != 0 { throw DiagnosticError.badHex(pos) }
+        if nibbles.count % 2 != 0 { throw DiagnosticError.badHex(pos) }
         var bytes: [UInt8] = []
-        var i = hex.startIndex
-        while i < hex.endIndex {
-            let j = hex.index(i, offsetBy: 1)
-            guard j < hex.endIndex,
-                  let hi = hex[i].hexValue,
-                  let lo = hex[j].hexValue else {
-                throw DiagnosticError.badHex(pos)
-            }
-            bytes.append(UInt8(hi << 4 | lo))
-            i = hex.index(j, offsetBy: 1)
+        bytes.reserveCapacity(nibbles.count / 2)
+        for i in stride(from: 0, to: nibbles.count, by: 2) {
+            bytes.append(UInt8(nibbles[i] << 4 | nibbles[i + 1]))
         }
         return .bytes(bytes)
     }
@@ -208,19 +203,36 @@ struct DiagnosticParser {
                 case "f": out.append("\u{0C}"); pos += 1
                 case "u":
                     pos += 1
-                    let code = try parseHex4()
-                    guard let scalar = Unicode.Scalar(UInt32(code)) else {
-                        throw DiagnosticError.badEscape(pos)
-                    }
-                    out.unicodeScalars.append(scalar)
+                    out.unicodeScalars.append(try parseUnicodeEscape())
                 default:
                     throw DiagnosticError.badEscape(pos)
                 }
             } else {
-                out.append(c)
+                out.unicodeScalars.append(c)
                 pos += 1
             }
         }
+    }
+
+    /// After `\u`, read one code point: four hex digits, or a JSON-style
+    /// surrogate pair such as `\uD83D\uDE00`. A lone surrogate is an error.
+    mutating func parseUnicodeEscape() throws -> Unicode.Scalar {
+        let code = try parseHex4()
+        if (0xD800...0xDBFF).contains(code), pos + 1 < chars.count,
+           chars[pos] == "\\", chars[pos + 1] == "u" {
+            let save = pos
+            pos += 2
+            let low = try parseHex4()
+            if (0xDC00...0xDFFF).contains(low),
+               let scalar = Unicode.Scalar(UInt32(0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00))) {
+                return scalar
+            }
+            pos = save
+        }
+        guard let scalar = Unicode.Scalar(UInt32(code)) else {
+            throw DiagnosticError.badEscape(pos)
+        }
+        return scalar
     }
 
     /// Parse four hex digits after a `\u` escape; returns the code point.
@@ -243,17 +255,17 @@ struct DiagnosticParser {
         try expect("-")
         if peek() == "I" {
             let start = pos
-            while let c = peek(), c.isLetter { pos += 1 }
-            let word = String(chars[start..<pos])
+            while let c = peek(), c.isASCIILetter { pos += 1 }
+            let word = String(String.UnicodeScalarView(chars[start..<pos]))
             guard word == "Infinity" else { throw DiagnosticError.badCharacter(start) }
             return .double(-.infinity)
         }
-        guard let c = peek(), c.isNumber else { throw DiagnosticError.badNumber(pos) }
+        guard let c = peek(), c.isASCIIDigit else { throw DiagnosticError.badNumber(pos) }
         let numStart = pos
         // Parse the magnitude as a string so the 2^64 edge case (which
         // overflows UInt64) is handled explicitly.
         var digits = ""
-        while let c = peek(), c.isNumber { digits.append(c); pos += 1 }
+        while let c = peek(), c.isASCIIDigit { digits.unicodeScalars.append(c); pos += 1 }
         let (s, isFloat) = parseNumberTail(intPart: digits)
         if isFloat {
             guard let d = Double(s) else { throw DiagnosticError.badNumber(numStart) }
@@ -302,14 +314,14 @@ struct DiagnosticParser {
             isFloat = true
             pos += 1
             s.append(".")
-            while let c = peek(), c.isNumber { s.append(c); pos += 1 }
+            while let c = peek(), c.isASCIIDigit { s.unicodeScalars.append(c); pos += 1 }
         }
         if let e = peek(), e == "e" || e == "E" {
             isFloat = true
-            s.append(e)
+            s.unicodeScalars.append(e)
             pos += 1
-            if let s2 = peek(), s2 == "-" || s2 == "+" { s.append(s2); pos += 1 }
-            while let c = peek(), c.isNumber { s.append(c); pos += 1 }
+            if let s2 = peek(), s2 == "-" || s2 == "+" { s.unicodeScalars.append(s2); pos += 1 }
+            while let c = peek(), c.isASCIIDigit { s.unicodeScalars.append(c); pos += 1 }
         }
         return (s, isFloat)
     }
@@ -318,8 +330,8 @@ struct DiagnosticParser {
     mutating func parseUInt() throws -> UInt64 {
         let start = pos
         var s = ""
-        while let c = peek(), c.isNumber {
-            s.append(c); pos += 1
+        while let c = peek(), c.isASCIIDigit {
+            s.unicodeScalars.append(c); pos += 1
         }
         guard !s.isEmpty, let u = UInt64(s) else { throw DiagnosticError.badNumber(start) }
         return u
@@ -329,10 +341,10 @@ struct DiagnosticParser {
     /// `undefined`, `NaN`, `Infinity`, or `simple(N)`.
     mutating func parseKeyword() throws -> Value {
         let start = pos
-        while let c = peek(), c.isLetter || c == "_" {
+        while let c = peek(), c.isASCIILetter || c == "_" {
             pos += 1
         }
-        let ident = String(chars[start..<pos])
+        let ident = String(String.UnicodeScalarView(chars[start..<pos]))
         switch ident {
         case "true": return .trueValue
         case "false": return .falseValue
@@ -355,7 +367,7 @@ struct DiagnosticParser {
 
     // MARK: - Small helpers
 
-    mutating func expect(_ c: Character) throws {
+    mutating func expect(_ c: Unicode.Scalar) throws {
         guard let p = peek(), p == c else {
             throw DiagnosticError.expected(String(c), pos)
         }
@@ -363,20 +375,16 @@ struct DiagnosticParser {
     }
 }
 
-// MARK: - Character helpers
+// MARK: - Scalar helpers
 
-private extension Character {
-    var isHexDigit: Bool {
-        switch self {
-        case "0"..."9", "a"..."f", "A"..."F": return true
-        default: return false
-        }
-    }
+private extension Unicode.Scalar {
+    var isASCIIDigit: Bool { ("0"..."9").contains(self) }
+    var isASCIILetter: Bool { ("a"..."z").contains(self) || ("A"..."Z").contains(self) }
     var hexValue: Int? {
-        switch self {
-        case "0"..."9": return Int(self.asciiValue! - 0x30)
-        case "a"..."f": return Int(self.asciiValue! - 0x61) + 10
-        case "A"..."F": return Int(self.asciiValue! - 0x41) + 10
+        switch value {
+        case 0x30...0x39: return Int(value - 0x30)
+        case 0x61...0x66: return Int(value - 0x61) + 10
+        case 0x41...0x46: return Int(value - 0x41) + 10
         default: return nil
         }
     }
