@@ -87,11 +87,10 @@ func valueAsInt(_ v: Value) -> Int? {
     case .uint(let u):
         return Int(exactly: u)
     case .negint(let n):
-        // value = -(n + 1). n == UInt64.max is -2^64, which does not fit in Int.
-        guard n != UInt64.max else { return nil }
-        let magnitude = n + 1
-        guard magnitude <= UInt64(Int.max) else { return nil }
-        return -Int(magnitude)
+        // value = -(n + 1) = -n - 1. It fits in Int exactly when n <= Int.max
+        // (n == Int.max gives Int.min); computing -n - 1 cannot overflow.
+        guard let m = Int(exactly: n) else { return nil }
+        return -m - 1
     default:
         return nil
     }

@@ -48,15 +48,10 @@ struct KeyedDecodingContainerImpl<K: CodingKey>: KeyedDecodingContainerProtocol 
             switch entry.key {
             case .text(let s):
                 return K(stringValue: s)
-            case .uint(let u):
-                guard let iv = Int(exactly: u) else { return nil }
+            case .uint, .negint:
+                // Integer keys outside Int's range are left out.
+                guard let iv = valueAsInt(entry.key) else { return nil }
                 return K(intValue: iv)
-            case .negint(let n):
-                // value = -(n + 1); it must fit in Int (n + 1 <= 2^63).
-                guard n < UInt64(Int.max) else {
-                    return n == UInt64(Int.max) ? K(intValue: Int.min) : nil
-                }
-                return K(intValue: -Int(n + 1))
             default:
                 return nil
             }
