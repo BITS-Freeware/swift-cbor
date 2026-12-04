@@ -14,14 +14,21 @@ first byte each time more bytes arrive.
   exceeding it throws (`write` truncates to `...` to stay non-throwing, with
   `writeChecked` as the throwing form).
 - The stream decoder bounds the buffered bytes of an incomplete item by
-  `maxInputBytes` and skips re-parsing when no new bytes arrived. It keeps the
-  restart-from-zero strategy; reparse cost per item is therefore bounded by
-  `maxInputBytes` rather than eliminated.
+  `maxInputBytes`.
+- Later in the same review the restart-from-zero strategy was replaced: an
+  `ItemScanner` keeps its place in the pending item between `next()` calls
+  (open containers, tags and string chunks) and the decoder runs once, when
+  the item is complete or the scanner sees an error. The scanner checks every
+  error the decoder can raise inside a partial item, so errors are reported as
+  soon as their bytes arrive, as before. Consumed bytes are dropped only once
+  they make up half the buffer. Streaming is linear in the input however it
+  is chunked.
 
 ## Consequences
 
-Deeply nested hostile input throws normal errors. A resumable stream parser
-would remove the remaining quadratic cost but is a redesign, left for the
-maintainer. Deeply nested `Value` trees built by hand can still overflow the
+Deeply nested hostile input throws normal errors, and no chunking of the
+input makes the stream decoder quadratic. The scanner duplicates the
+decoder's well-formedness rules, so a change to those rules must be made in
+both places; the fuzz test compares the two on every mutated input. Deeply nested `Value` trees built by hand can still overflow the
 stack in the synthesized `Equatable`/`Hashable` or on deallocation; the
 encoder limit keeps library-built trees shallow.

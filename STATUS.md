@@ -20,7 +20,8 @@
 - Decide how to support Intel Macs: `Value.half(Float16)` is unavailable on x86_64 macOS (breaking to change the case).
 - Duplicate map keys are accepted silently; decide whether to add a strict mode.
 - `appendix_a.json` has no upstream license/notice file next to it; add the upstream project's license text.
-- Stream decoder re-parses a partial item from its start when bytes arrive (cost bounded by `maxInputBytes`); a resumable parser is a larger redesign (docs/decisions/0004).
+- `appendix_a.json` (from RFC 7049) lists `f818` as valid; RFC 8949 makes it not well-formed and the tests assert it is refused. Consider updating the vendored vectors if upstream publishes an RFC 8949 set.
+- `Value` equality compares text with `String` semantics, so canonically equivalent text (NFC vs NFD) counts as equal (and as the same Codable map key); decide whether it should compare bytes.
 
 ## Log
 
@@ -41,3 +42,4 @@
 - 2026-12-03: M8 done — README API guide (all examples verified against the real API), `CHANGELOG.md` for 0.1.0, `READMEExampleTests` (9 tests) locking the README examples to the public surface. 154 unit tests green locally. Pushed docs (`5d23e78`, `c1e6d2c`); CI green on both legs for `c1e6d2c` (run 47164372869). Tagged and pushed `v0.1.0` at `c1e6d2c`. All milestones complete; "Move to BITS-Freeware" listed under Needs the Maintainer.
 - 2026-12-03: moved to BITS-Freeware/swift-cbor.
 - 2026-12-04: audit fixes — tag depth limit, allKeys trap, linear Codable maps, stream maxInputBytes, encoder/diagnostic depth limits, deterministic NaN, non-product benchmark, Sendable; 14 new hostile-input tests (168 total).
+- 2026-12-04: verification pass — fixed tag-helper and Int.min integer traps, U+FEFF loss in text, two-byte simple values below 32, diagnostic `(_ ...)` and Unicode handling, quadratic streaming, signalling-NaN shortening; NaN now shortened in preferred mode too. Added Appendix A both-ways, deterministic-rule, property and fuzz tests (205 total).

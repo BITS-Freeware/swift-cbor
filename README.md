@@ -186,8 +186,9 @@ for try await value in CBORStreamDecoder.items(from: asyncChunks) {
 The streaming decoder reuses the bulk decoder's item path, so it accepts exactly
 the same input and enforces the same `limits`. `maxInputBytes` bounds the bytes
 buffered for a single item: an item still incomplete past that size makes
-`next()` throw `.sizeLimitExceeded`. A partial item is re-parsed from its start
-when more bytes arrive, so keep `maxInputBytes` modest for untrusted peers.
+`next()` throw `.sizeLimitExceeded`. A partial item is scanned incrementally
+and decoded once complete, so the work is linear in the bytes fed however they
+are chunked.
 
 ## Performance
 
@@ -199,7 +200,9 @@ A benchmark encodes and decodes 1,000,000 small maps in release mode. See
 The package is held to the public CBOR test vectors (RFC 8949 Appendix A),
 vendored under `Tests/CBORTests/Conformance/test-vectors/`. Every vector decodes
 to its expected value, every round-trip vector re-encodes to the exact bytes, and
-every vector's diagnostic field matches the writer.
+every vector's diagnostic field matches the writer. The one exception is `f818`
+(simple(24)): the vectors date from RFC 7049, and RFC 8949 section 3.3 makes a
+two-byte simple value below 32 not well-formed, so the decoder refuses it.
 
 ## Roadmap
 

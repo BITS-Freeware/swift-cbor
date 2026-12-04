@@ -22,13 +22,32 @@ adheres to [Semantic Versioning](https://semver.org/).
   mode encodes map keys once instead of once per comparison.
 - `Diagnostic.read` is depth-limited (`maxDepth`, default 256). `Diagnostic.write`
   prints `...` beyond `maxDepth`; new `Diagnostic.writeChecked` throws instead.
-- Deterministic encoding reduces NaN to `f97e00` (RFC 8949 section 4.2.2).
+- Both encoder modes write a NaN in the shortest form that keeps its sign and
+  payload, so the default NaN is `f97e00` (RFC 8949 section 4.1; Appendix A
+  lists only `f97e00` as preferred). The rule works on the bits, so a
+  signalling NaN keeps its value.
+- `Tags.epoch(from:)`, `Tags.decimalFraction(from:)` and `Tags.bigfloat(from:)`
+  no longer trap on the negative integer -2^64, and building a decimal fraction
+  or bigfloat with an `Int.min` exponent no longer traps.
+- `CBORDecoder` decodes `Int.min` and `Int64.min` (they were refused, so they
+  did not round-trip).
+- Text strings keep a leading U+FEFF (it was silently dropped), and each chunk
+  of an indefinite-length text string must be valid UTF-8 on its own (RFC 8949
+  section 3.2.3).
+- `CBORStreamDecoder` does linear work however the input is chunked: a partial
+  item is scanned incrementally instead of re-parsed on every `next()`, and
+  draining a buffer of many small items no longer shifts the buffer per item.
+- `Diagnostic.read` reads `(_ chunk, ...)` as an indefinite-length byte or text
+  string (it returned an array), accepts `[_ ]` and `{_ }`, refuses a stray `_`,
+  reads its input by Unicode scalar (a combining mark after a quote or escape no
+  longer breaks parsing), and accepts surrogate-pair escapes.
 - README: correct error kind names, document the Intel Mac (`Float16`) limit and
   the stream decoder's limits.
 
 ### Added
 
-- `CBORDecoder(limits:)`; `CBORValueEncoder(maxDepth:)`; `CBOREncodingError`.
+- `CBORDecoder(limits:)`; `CBORValueEncoder(maxDepth:)`; `CBOREncodingError`
+  (kinds `depthLimitExceeded` and `reservedSimpleValue`).
 - `Sendable` on the error types, strategy enums and `CBORValueEncoder`.
 
 ### Changed
@@ -37,6 +56,11 @@ adheres to [Semantic Versioning](https://semver.org/).
   switches over it need updating.
 - Tags now consume nesting depth, so input with more than `maxDepth` (100)
   nested tags is rejected.
+- Two-byte simple values below 32 (`f8 00` to `f8 1f`) are refused as not
+  well-formed (RFC 8949 section 3.3); `f8 18`, simple(24), used to be accepted.
+  `CBORValueEncoder` throws `CBOREncodingError.reservedSimpleValue` for
+  `.simple(24...31)` instead of writing those bytes.
+- Preferred serialization now shortens NaN too (see Fixed).
 - The `CBORBenchmark` executable is no longer a public product (the target and
   `swift build --product CBORBenchmark` still work).
 
