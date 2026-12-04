@@ -80,6 +80,24 @@ final class DeterministicEncodingTests: XCTestCase {
         }
     }
 
+    func testSignallingNaNKeepsItsExactBits() throws {
+        // Widening a signalling NaN to Double sets its quiet bit, so the
+        // shortening rule must compare raw bits, not converted values.
+        for enc in [det, pref] {
+            XCTAssertEqual(try hex(.single(Float32(bitPattern: 0x7F80_8000)), enc), "f97c04")
+            XCTAssertEqual(try hex(.single(Float32(bitPattern: 0x7F80_0001)), enc), "fa7f800001")
+            XCTAssertEqual(try hex(.single(Float32(bitPattern: 0xFFA0_0000)), enc), "f9fd00")
+            XCTAssertEqual(try hex(.double(Double(bitPattern: 0x7FF0_0400_0000_0000)), enc), "f97c01")
+            XCTAssertEqual(try hex(.double(Double(bitPattern: 0x7FF0_0000_2000_0000)), enc), "fa7f800001")
+            XCTAssertEqual(try hex(.double(Double(bitPattern: 0x7FF0_0000_1000_0000)), enc), "fb7ff0000010000000")
+        }
+        let bytes = try det.encode(.single(Float32(bitPattern: 0x7F80_0001)))
+        guard case .single(let f) = try CBORValueDecoder().decode(bytes).value else { return XCTFail("not single") }
+        XCTAssertEqual(f.bitPattern, 0x7F80_0001)
+        XCTAssertEqual(try CBORValueDecoder().decode(try det.encode(.single(Float32(bitPattern: 0x7F80_8000)))).value,
+                       .single(Float32(bitPattern: 0x7F80_8000)))
+    }
+
     func testMapKeysAreSortedByTheirEncodedBytes() throws {
         // The example order from RFC 8949 section 4.2.1.
         let ordered: [Value] = [.uint(10), .uint(100), .negint(0), .text("z"), .text("aa"),

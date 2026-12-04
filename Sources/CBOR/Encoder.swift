@@ -197,13 +197,16 @@ public struct CBORValueEncoder: Sendable {
 
     /// If `d` is exactly representable as a Float16, return it; else nil.
     private func shortestHalf(for d: Double) -> UInt16? {
-        let h = Float16(d)
         if d.isNaN {
             // RFC 8949 section 4.1: a NaN takes a shorter form only when
             // zero-padding its significand gives back the same NaN (sign and
-            // payload kept); the default quiet NaN becomes f97e00.
-            return Double(h).bitPattern == d.bitPattern ? h.bitPattern : nil
+            // payload kept); the default quiet NaN becomes f97e00. Done on
+            // the bits: converting a signalling NaN would set its quiet bit.
+            let b = d.bitPattern
+            guard b & (1 << 42 - 1) == 0 else { return nil }
+            return UInt16(b >> 63) << 15 | 0x7C00 | UInt16(b >> 42 & 0x3FF)
         }
+        let h = Float16(d)
         guard Double(h) == d else { return nil }
         // Preserve -0.0: Float16(-0.0) == -0.0, and Double(-0.0) == -0.0, so
         // the equality above holds and the sign is kept in h's bit pattern.
@@ -212,20 +215,24 @@ public struct CBORValueEncoder: Sendable {
 
     /// If `d` is exactly representable as a Float32, return it; else nil.
     private func shortestSingle(for d: Double) -> UInt32? {
-        let s = Float32(d)
         if d.isNaN {
-            return Double(s).bitPattern == d.bitPattern ? s.bitPattern : nil
+            let b = d.bitPattern
+            guard b & (1 << 29 - 1) == 0 else { return nil }
+            return UInt32(b >> 63) << 31 | 0x7F80_0000 | UInt32(b >> 29 & 0x7F_FFFF)
         }
+        let s = Float32(d)
         guard Double(s) == d else { return nil }
         return s.bitPattern
     }
 
     /// If `f` is exactly representable as a Float16, return its bits; else nil.
     private func shortestHalf(for f: Float32) -> UInt16? {
-        let h = Float16(f)
         if f.isNaN {
-            return Double(h).bitPattern == Double(f).bitPattern ? h.bitPattern : nil
+            let b = f.bitPattern
+            guard b & (1 << 13 - 1) == 0 else { return nil }
+            return UInt16(b >> 31) << 15 | 0x7C00 | UInt16(b >> 13 & 0x3FF)
         }
+        let h = Float16(f)
         guard Double(h) == Double(f) else { return nil }
         return h.bitPattern
     }
