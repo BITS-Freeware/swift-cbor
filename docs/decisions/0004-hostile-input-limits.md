@@ -13,8 +13,8 @@ first byte each time more bytes arrive.
 - `CBORValueEncoder` and `Diagnostic` take a `maxDepth` defaulting to 256;
   exceeding it throws (`write` truncates to `...` to stay non-throwing, with
   `writeChecked` as the throwing form).
-- The stream decoder bounds the buffered bytes of an incomplete item by
-  `maxInputBytes`.
+- The stream decoder bounds each item by `maxInputBytes`: an item larger
+  than it throws, whether it arrives whole or is still incomplete.
 - Later in the same review the restart-from-zero strategy was replaced: an
   `ItemScanner` keeps its place in the pending item between `next()` calls
   (open containers, tags and string chunks) and the decoder runs once, when

@@ -11,10 +11,10 @@ import Foundation
 ///
 /// The decoder reuses `CBORValueDecoder.decodeItem`, so it accepts exactly the
 /// same input the bulk decoder does and enforces the same `limits`.
-/// `limits.maxInputBytes` bounds the bytes buffered for one item: if an item
-/// is still incomplete once the buffer exceeds it, `next()` throws
-/// `CBORDecodingError(kind: .sizeLimitExceeded)`, so a peer cannot make the
-/// buffer grow without bound.
+/// `limits.maxInputBytes` bounds the size of each item: if an item is larger
+/// than it, or still incomplete once more than that many of its bytes are
+/// buffered, `next()` throws `CBORDecodingError(kind: .sizeLimitExceeded)`,
+/// so a peer cannot make the buffer grow without bound.
 ///
 /// A partial item is scanned incrementally (see `ItemScanner`) and decoded
 /// once it is complete, so the total work is linear in the bytes fed however

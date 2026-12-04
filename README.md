@@ -184,9 +184,10 @@ for try await value in CBORStreamDecoder.items(from: asyncChunks) {
 ```
 
 The streaming decoder reuses the bulk decoder's item path, so it accepts exactly
-the same input and enforces the same `limits`. `maxInputBytes` bounds the bytes
-buffered for a single item: an item still incomplete past that size makes
-`next()` throw `.sizeLimitExceeded`. A partial item is scanned incrementally
+the same input and enforces the same `limits`. `maxInputBytes` bounds the size of
+each item, as it bounds the whole input in the bulk decoder: an item larger
+than that, or still incomplete once that many of its bytes are buffered,
+makes `next()` throw `.sizeLimitExceeded`. A partial item is scanned incrementally
 and decoded once complete, so the work is linear in the bytes fed however they
 are chunked.
 

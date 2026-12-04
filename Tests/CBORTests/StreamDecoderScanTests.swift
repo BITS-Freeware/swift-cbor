@@ -95,6 +95,15 @@ final class StreamDecoderScanTests: XCTestCase {
         }
     }
 
+    func testWholeItemLargerThanMaxInputBytesThrows() throws {
+        var decoder = CBORStreamDecoder(limits: CBORValueDecoder.Limits(maxDepth: 10, maxInputBytes: 10))
+        decoder.feed([0x01, 0x4A] + [UInt8](repeating: 0, count: 10))   // 1 byte, then 11 bytes
+        XCTAssertEqual(try decoder.next(), .uint(1))
+        XCTAssertThrowsError(try decoder.next()) { error in
+            XCTAssertEqual((error as? CBORDecodingError)?.kind, .sizeLimitExceeded)
+        }
+    }
+
     func testDrainingALargeBufferIsLinear() throws {
         let n = 250_000
         var decoder = CBORStreamDecoder()

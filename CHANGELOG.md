@@ -14,9 +14,9 @@ adheres to [Semantic Versioning](https://semver.org/).
   2^63 or more.
 - `CBORDecoder` map decoding is linear instead of quadratic (keys are indexed
   once per container).
-- `CBORStreamDecoder` enforces `limits.maxInputBytes` on the bytes buffered for
-  one item (throws `sizeLimitExceeded`) and no longer re-parses when no new bytes
-  arrived.
+- `CBORStreamDecoder` enforces `limits.maxInputBytes` on each item: an item
+  larger than it, or still incomplete with that many bytes buffered, throws
+  `sizeLimitExceeded`.
 - `CBORValueEncoder.encode` throws `CBOREncodingError` for values nested deeper
   than `maxDepth` (default 256) instead of overflowing the stack; deterministic
   mode encodes map keys once instead of once per comparison.
