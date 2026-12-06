@@ -101,8 +101,19 @@ public enum Tags {
     // MARK: - Tag 24: encoded CBOR
 
     /// The content is a byte string holding a valid CBOR encoding.
+    ///
+    /// When `v` cannot be encoded (nested too deeply, or holding a reserved
+    /// simple value), the result is `.tag(24, v)` instead of an empty byte
+    /// string, so encoding it fails with the same error rather than writing
+    /// `24(h'')`. Use `encodedCBORChecked(_:)` to get that error here.
     public static func encodedCBOR(_ v: Value) -> Value {
-        .tag(encodedCBOR, .bytes((try? CBORValueEncoder().encode(v)) ?? []))
+        (try? encodedCBORChecked(v)) ?? .tag(encodedCBOR, v)
+    }
+
+    /// Like `encodedCBOR(_:)`, but throws `CBOREncodingError` when `v`
+    /// cannot be encoded.
+    public static func encodedCBORChecked(_ v: Value) throws -> Value {
+        .tag(encodedCBOR, .bytes(try CBORValueEncoder().encode(v)))
     }
     public static func encodedCBOR(from v: Value) -> Value? {
         guard case .tag(let n, .bytes(let b)) = v, n == encodedCBOR else { return nil }
@@ -143,38 +154,7 @@ public enum Tags {
     /// Unwrap a tag whose content is a two-element array `[a, int]`.
     private static func pair(from v: Value, tag: UInt64) -> (Value, Int)? {
         guard case .tag(let n, .array(let a)) = v, n == tag, a.count == 2 else { return nil }
-        guard let exp = intFromValue(a[1]) else { return nil }
+        guard let exp = valueAsInt(a[1]) else { return nil }
         return (a[0], exp)
-    }
-
-    /// Convert a number Value (uint, negint, or float) to Double.
-    private static func numberAsDouble(_ v: Value) -> Double? {
-        switch v {
-        case .uint(let u): return Double(u)
-        case .negint(let n): return -Double(n + 1)
-        case .half(let a): return Double(a)
-        case .single(let a): return Double(a)
-        case .double(let a): return a
-        default: return nil
-        }
-    }
-
-    /// An Int as a CBOR value (uint if non-negative, negint otherwise).
-    private static func intAsValue(_ i: Int) -> Value {
-        i >= 0 ? .uint(UInt64(i)) : .negint(UInt64(-i - 1))
-    }
-
-    /// A CBOR value as an Int, if it is an integer in range.
-    private static func intFromValue(_ v: Value) -> Int? {
-        switch v {
-        case .uint(let u): return Int(exactly: u)
-        case .negint(let n):
-            // value = -(n + 1)
-            if n + 1 > UInt64.max { return nil }
-            let m = n + 1
-            guard m <= UInt64(Int.max) else { return nil }
-            return -Int(m)
-        default: return nil
-        }
     }
 }

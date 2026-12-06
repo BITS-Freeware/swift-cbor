@@ -4,6 +4,67 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- `Tags.encodedCBOR(_:)` no longer writes an empty byte string (`24(h'')`) when the value cannot be encoded; the result then fails to encode with the original error. New `Tags.encodedCBORChecked(_:)` throws it directly.
+- Nested tags now count against `maxDepth`; 200,000 stacked tag headers used to
+  overflow the stack and now throw `depthLimitExceeded`.
+- `CBORDecoder` no longer traps in `allKeys` on a negative-integer map key of
+  2^63 or more.
+- `CBORDecoder` map decoding is linear instead of quadratic (keys are indexed
+  once per container).
+- `CBORStreamDecoder` enforces `limits.maxInputBytes` on each item: an item
+  larger than it, or still incomplete with that many bytes buffered, throws
+  `sizeLimitExceeded`.
+- `CBORValueEncoder.encode` throws `CBOREncodingError` for values nested deeper
+  than `maxDepth` (default 256) instead of overflowing the stack; deterministic
+  mode encodes map keys once instead of once per comparison.
+- `Diagnostic.read` is depth-limited (`maxDepth`, default 256). `Diagnostic.write`
+  prints `...` beyond `maxDepth`; new `Diagnostic.writeChecked` throws instead.
+- Both encoder modes write a NaN in the shortest form that keeps its sign and
+  payload, so the default NaN is `f97e00` (RFC 8949 section 4.1; Appendix A
+  lists only `f97e00` as preferred). The rule works on the bits, so a
+  signalling NaN keeps its value.
+- `Tags.epoch(from:)`, `Tags.decimalFraction(from:)` and `Tags.bigfloat(from:)`
+  no longer trap on the negative integer -2^64, and building a decimal fraction
+  or bigfloat with an `Int.min` exponent no longer traps.
+- `CBORDecoder` decodes `Int.min` and `Int64.min` (they were refused, so they
+  did not round-trip).
+- Text strings keep a leading U+FEFF (it was silently dropped), and each chunk
+  of an indefinite-length text string must be valid UTF-8 on its own (RFC 8949
+  section 3.2.3).
+- `CBORStreamDecoder` does linear work however the input is chunked: a partial
+  item is scanned incrementally instead of re-parsed on every `next()`, and
+  draining a buffer of many small items no longer shifts the buffer per item.
+- `Diagnostic.read` reads `(_ chunk, ...)` as an indefinite-length byte or text
+  string (it returned an array), accepts `[_ ]` and `{_ }`, refuses a stray `_`,
+  reads its input by Unicode scalar (a combining mark after a quote or escape no
+  longer breaks parsing), and accepts surrogate-pair escapes.
+- README: correct error kind names, document the Intel Mac (`Float16`) limit and
+  the stream decoder's limits.
+
+### Added
+
+- `CBORDecoder(limits:)`; `CBORValueEncoder(maxDepth:)`; `CBOREncodingError`
+  (kinds `depthLimitExceeded` and `reservedSimpleValue`).
+- `Sendable` on the error types, strategy enums and `CBORValueEncoder`.
+
+### Changed
+
+- `Diagnostic.DiagnosticError` gained a case, `depthLimitExceeded`; exhaustive
+  switches over it need updating.
+- Tags now consume nesting depth, so input with more than `maxDepth` (100)
+  nested tags is rejected.
+- Two-byte simple values below 32 (`f8 00` to `f8 1f`) are refused as not
+  well-formed (RFC 8949 section 3.3); `f8 02` to `f8 1e` (simple(2) to simple(30)) used to be accepted.
+  `CBORValueEncoder` throws `CBOREncodingError.reservedSimpleValue` for
+  `.simple(24...31)` instead of writing those bytes.
+- Preferred serialization now shortens NaN too (see Fixed).
+- The `CBORBenchmark` executable is no longer a public product (the target and
+  `swift build --product CBORBenchmark` still work).
+
 ## [0.1.0] - 2026-12-03
 
 First release. A dependency-free Swift library for CBOR (RFC 8949).

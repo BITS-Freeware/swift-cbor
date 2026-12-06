@@ -72,9 +72,10 @@ final class WellFormednessTests: XCTestCase {
     // MARK: - Subkind 2: reserved two-byte encodings of simple values.
 
     func testSubkind2ReservedTwoByteSimple() {
-        // f8 18 is simple(24), which is valid (see the M4 vector f818).
-        for h in ["f800", "f801", "f81f"] {
-            assertRejects(h, .reservedAdditionalInfo)
+        // RFC 8949 section 3.3: a two-byte simple value below 32 is not
+        // well-formed. Appendix F.1 lists f8 00, f8 01, f8 18 and f8 1f.
+        for b in 0x00...0x1f {
+            assertRejects("f8" + String(format: "%02x", b), .reservedAdditionalInfo)
         }
     }
 
