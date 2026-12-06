@@ -8,6 +8,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `Tags.encodedCBOR(_:)` no longer writes an empty byte string (`24(h'')`) when the value cannot be encoded; the result then fails to encode with the original error. New `Tags.encodedCBORChecked(_:)` throws it directly.
 - Nested tags now count against `maxDepth`; 200,000 stacked tag headers used to
   overflow the stack and now throw `depthLimitExceeded`.
 - `CBORDecoder` no longer traps in `allKeys` on a negative-integer map key of
@@ -57,7 +58,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 - Tags now consume nesting depth, so input with more than `maxDepth` (100)
   nested tags is rejected.
 - Two-byte simple values below 32 (`f8 00` to `f8 1f`) are refused as not
-  well-formed (RFC 8949 section 3.3); `f8 18`, simple(24), used to be accepted.
+  well-formed (RFC 8949 section 3.3); `f8 02` to `f8 1e` (simple(2) to simple(30)) used to be accepted.
   `CBORValueEncoder` throws `CBOREncodingError.reservedSimpleValue` for
   `.simple(24...31)` instead of writing those bytes.
 - Preferred serialization now shortens NaN too (see Fixed).

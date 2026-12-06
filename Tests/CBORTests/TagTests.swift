@@ -112,6 +112,19 @@ final class TagTests: XCTestCase {
         XCTAssertEqual(Tags.encodedCBOR(from: v), inner)
         // Not a tag 24.
         XCTAssertNil(Tags.encodedCBOR(from: .bytes(expectedBytes)))
+        XCTAssertEqual(try Tags.encodedCBORChecked(inner), v)
+    }
+
+    func testEncodedCBOROfUnencodableValueNeverWritesEmptyBytes() {
+        var deep = Value.uint(0)
+        for _ in 0..<300 { deep = .array([deep]) }
+        for bad in [Value.simple(24), .array([.simple(31)]), deep] {
+            XCTAssertThrowsError(try Tags.encodedCBORChecked(bad))
+            let v = Tags.encodedCBOR(bad)
+            XCTAssertNotEqual(v, .tag(24, .bytes([])))
+            XCTAssertNil(Tags.encodedCBOR(from: v))
+            XCTAssertThrowsError(try CBORValueEncoder().encode(v))
+        }
     }
 
     // MARK: - Tag 32: URI

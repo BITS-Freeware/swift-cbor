@@ -101,8 +101,19 @@ public enum Tags {
     // MARK: - Tag 24: encoded CBOR
 
     /// The content is a byte string holding a valid CBOR encoding.
+    ///
+    /// When `v` cannot be encoded (nested too deeply, or holding a reserved
+    /// simple value), the result is `.tag(24, v)` instead of an empty byte
+    /// string, so encoding it fails with the same error rather than writing
+    /// `24(h'')`. Use `encodedCBORChecked(_:)` to get that error here.
     public static func encodedCBOR(_ v: Value) -> Value {
-        .tag(encodedCBOR, .bytes((try? CBORValueEncoder().encode(v)) ?? []))
+        (try? encodedCBORChecked(v)) ?? .tag(encodedCBOR, v)
+    }
+
+    /// Like `encodedCBOR(_:)`, but throws `CBOREncodingError` when `v`
+    /// cannot be encoded.
+    public static func encodedCBORChecked(_ v: Value) throws -> Value {
+        .tag(encodedCBOR, .bytes(try CBORValueEncoder().encode(v)))
     }
     public static func encodedCBOR(from v: Value) -> Value? {
         guard case .tag(let n, .bytes(let b)) = v, n == encodedCBOR else { return nil }
