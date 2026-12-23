@@ -75,7 +75,7 @@ final class DiagnosticTests: XCTestCase {
         XCTAssertEqual(Diagnostic.write(.half(Float16(1.0))), "1.0")
         XCTAssertEqual(Diagnostic.write(.single(Float32(0.5))), "0.5")
         XCTAssertEqual(Diagnostic.write(.double(0.0)), "0.0")
-        XCTAssertEqual(Diagnostic.write(.double(-0.0)), "0.0")
+        XCTAssertEqual(Diagnostic.write(.double(-0.0)), "-0.0")
     }
 
     // MARK: - Reader
@@ -225,9 +225,11 @@ final class DiagnosticTests: XCTestCase {
         XCTAssertThrowsError(try Diagnostic.read(#""a\qb""#)) {
             XCTAssertEqual($0 as? Diagnostic.DiagnosticError, .badEscape(3))
         }
-        // Bad number (overflow).
-        XCTAssertThrowsError(try Diagnostic.read("18446744073709551616")) {
-            XCTAssertEqual($0 as? Diagnostic.DiagnosticError, .badNumber(0))
+        // Numbers that JSON does not have, and one that no float holds.
+        for text in ["1.", "01", "1e", "1.5e+", "1e999", "00.5"] {
+            XCTAssertThrowsError(try Diagnostic.read(text), text) {
+                XCTAssertEqual($0 as? Diagnostic.DiagnosticError, .badNumber(0))
+            }
         }
         // Negative zero is not a valid integer (must be >= 1).
         XCTAssertThrowsError(try Diagnostic.read("-0")) {

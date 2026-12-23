@@ -14,7 +14,8 @@ import Foundation
 /// `limits.maxInputBytes` bounds the size of each item: if an item is larger
 /// than it, or still incomplete once more than that many of its bytes are
 /// buffered, `next()` throws `CBORDecodingError(kind: .sizeLimitExceeded)`,
-/// so a peer cannot make the buffer grow without bound.
+/// so a peer cannot make the buffer grow without bound. The `offset` of an
+/// error counts from the first byte ever fed.
 ///
 /// A partial item is scanned incrementally (see `ItemScanner`) and decoded
 /// once it is complete, so the total work is linear in the bytes fed however
@@ -26,6 +27,8 @@ public struct CBORStreamDecoder: Sendable {
     /// are dropped only once they are at least half the buffer, so draining
     /// many small items costs linear time overall.
     private var start: Int
+    /// The number of bytes fed that are no longer in `buffer`.
+    private var dropped = 0
     /// Progress through the pending item, kept between calls so that each
     /// `next()` looks only at newly fed bytes.
     private var scanner: ItemScanner
@@ -59,36 +62,28 @@ public struct CBORStreamDecoder: Sendable {
         guard start < buffer.count else {
             return nil
         }
-        let pending = buffer.count - start
-        if scanner.scan(buffer, from: start, maxDepth: core.limits.maxDepth) == .incomplete {
-            // Not enough bytes yet for a whole item. In streaming mode a
-            // declared length that runs past the current buffer is expected:
-            // more bytes are on the way, so this is "incomplete", not an
-            // error. An item that stays incomplete past `maxInputBytes` is
-            // refused; otherwise `finish()` reports a leftover partial item.
-            guard pending <= core.limits.maxInputBytes else {
-                throw CBORDecodingError(kind: .sizeLimitExceeded, offset: 0)
-            }
+        // An item that is still incomplete past `maxInputBytes`, or that holds
+        // a string longer than that, is refused; a peer must not be able to
+        // make the buffer grow without end.
+        let sizeError = CBORDecodingError(kind: .sizeLimitExceeded, offset: dropped + start)
+        let maxBytes = core.limits.maxInputBytes
+        switch scanner.scan(buffer, from: start, maxDepth: core.limits.maxDepth, maxBytes: maxBytes) {
+        case .tooLong: throw sizeError
+        case .incomplete:
+            guard buffer.count - start <= maxBytes else { throw sizeError }
             return nil
+        case .complete, .decodeNow: break
         }
         // The item is complete, or malformed: decode it once, from its start.
         var p = start
         do {
             let value = try core.decodeItem(&p, buffer, depth: 0)
-            guard p - start <= core.limits.maxInputBytes else {
-                throw CBORDecodingError(kind: .sizeLimitExceeded, offset: 0)
-            }
+            guard p - start <= maxBytes else { throw sizeError }
             start = p
             scanner = ItemScanner()
             return value
-        } catch let error as CBORDecodingError
-            where error.kind == .truncated || error.kind == .lengthPastEnd {
-            // Not reached when the scanner and decoder agree; kept so that a
-            // disagreement means "wait for more bytes", as before.
-            guard pending <= core.limits.maxInputBytes else {
-                throw CBORDecodingError(kind: .sizeLimitExceeded, offset: 0)
-            }
-            return nil
+        } catch let error as CBORDecodingError where error.kind != .sizeLimitExceeded {
+            throw CBORDecodingError(kind: error.kind, offset: dropped + error.offset)
         }
     }
 
@@ -98,7 +93,7 @@ public struct CBORStreamDecoder: Sendable {
     ///   still in the buffer.
     public mutating func finish() throws {
         guard start == buffer.count else {
-            throw CBORDecodingError(kind: .truncated, offset: 0)
+            throw CBORDecodingError(kind: .truncated, offset: dropped + buffer.count)
         }
     }
 
@@ -106,6 +101,7 @@ public struct CBORStreamDecoder: Sendable {
     private mutating func dropConsumedBytes() {
         if start > 0 && start >= buffer.count - start {
             buffer.removeFirst(start)
+            dropped += start
             start = 0
         }
     }

@@ -234,15 +234,9 @@ final class CodableTests: XCTestCase {
     }
 
     func testInvalidDecimalError() throws {
-        // A plain integer is not a valid tag-4 decimal fraction.
-        let bytes = try CBOREncoder().encodeBytes(42)
+        // A float is not a decimal fraction, and has no exact decimal value.
+        let bytes = try CBOREncoder().encodeBytes(1.5)
         try assertKind(CBORDecoder().decode(Decimal.self, from: bytes), .invalidDecimal)
-    }
-
-    func testDecimalTooLargeError() throws {
-        // A significand with more than 20 digits cannot fit in 64 bits.
-        let huge = Decimal(string: "123456789012345678901234567890")!
-        try assertKind(CBOREncoder().encodeBytes(WithDecimal(price: huge)), .decimalTooLarge)
     }
 
     func testInvalidDataError() throws {

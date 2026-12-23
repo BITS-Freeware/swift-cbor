@@ -11,8 +11,8 @@ public struct CBORCodableError: Error, Sendable, CustomStringConvertible {
         case invalidDate
         /// A value could not be interpreted as a `Decimal`.
         case invalidDecimal
-        /// A `Decimal`'s significand exceeds 64 bits, which a CBOR tag 4
-        /// decimal fraction cannot represent exactly.
+        /// No longer used: a significand of more than 64 bits is written as a
+        /// bignum.
         case decimalTooLarge
         /// A value could not be interpreted as `Data`.
         case invalidData
@@ -39,8 +39,8 @@ public struct CBORCodableError: Error, Sendable, CustomStringConvertible {
     }
 }
 
-/// A mutable node used while building a CBOR value tree during encoding.
-/// Exactly one of `scalar`, `map`, or `array` is set once encoding completes.
+/// A value under construction while encoding. Exactly one of `scalar`, `map`,
+/// and `array` is set once encoding completes.
 final class Node {
     var scalar: Value?
     var map: [(key: Value, value: Node)]?
@@ -49,50 +49,78 @@ final class Node {
     init() {}
     init(scalar: Value) { self.scalar = scalar }
 
-    /// Produce the finished `Value` for this node and its subtree.
-    func resolve() throws -> Value {
-        if let s = scalar { return s }
-        if let m = map {
-            var out: [(key: Value, value: Value)] = []
-            out.reserveCapacity(m.count)
-            for (k, v) in m { out.append((k, try v.resolve())) }
-            return .map(out)
+    /// The finished `Value` of this node and all below it.
+    func resolve() -> Value {
+        if let scalar { return scalar }
+        if let map {
+            // A key encoded twice counts once, with its last value.
+            var entries: [(key: Value, value: Value)] = []
+            entries.reserveCapacity(map.count)
+            var positions: [Value: Int] = [:]
+            positions.reserveCapacity(map.count)
+            for (key, node) in map {
+                if let position = positions.updateValue(entries.count, forKey: key) {
+                    positions[key] = position
+                    entries[position].value = node.resolve()
+                } else {
+                    entries.append((key, node.resolve()))
+                }
+            }
+            return .map(entries)
         }
-        if let a = array {
-            var out: [Value] = []
-            out.reserveCapacity(a.count)
-            for n in a { out.append(try n.resolve()) }
-            return .array(out)
-        }
-        // A node that was never written to (a no-op encode) is treated as null.
+        if let array { return .array(array.map { $0.resolve() }) }
+        // A value that encoded nothing.
         return .null
     }
 }
 
-// MARK: - Integer <-> Value
-
-/// An `Int` as a CBOR value (`.uint` if non-negative, `.negint` otherwise).
-func intAsValue(_ i: Int) -> Value {
-    if i >= 0 { return .uint(UInt64(i)) }
-    // value = -(n + 1) = i, so n = -i - 1. For i < 0, -i is positive and fits
-    // in UInt64; only Int.min needs the explicit 2^63 - 1.
-    let n: UInt64
-    if i == Int.min { n = (1 << 63) - 1 } else { n = UInt64(-i) - 1 }
-    return .negint(n)
+/// The key of a super class that is encoded without a key of its own.
+struct SuperKey: CodingKey {
+    var stringValue: String { "super" }
+    var intValue: Int? { nil }
+    init() {}
+    init?(stringValue: String) { nil }
+    init?(intValue: Int) { nil }
 }
 
-/// A CBOR value as an `Int`, if it is an integer that fits in `Int`.
-func valueAsInt(_ v: Value) -> Int? {
-    switch v {
-    case .uint(let u):
-        return Int(exactly: u)
+/// A `CodingKey` for array indices.
+struct IndexKey: CodingKey {
+    let index: Int
+    var stringValue: String { String(index) }
+    var intValue: Int? { index }
+    init(_ index: Int) { self.index = index }
+    init?(stringValue: String) { nil }
+    init?(intValue: Int) { index = intValue }
+}
+
+extension CodingKey {
+    /// Whether this key is a number written in text, as the integer keys of a
+    /// dictionary are, and not a name with a number of its own.
+    var isNumeral: Bool { intValue.map { String($0) == stringValue } ?? false }
+
+    /// The key of a map entry for this key.
+    func value(byInteger: Bool) -> Value {
+        // The key "007" of a dictionary has the `intValue` 7, but is not 7.
+        guard byInteger, let intValue, isNumeral || Int(stringValue) == nil else { return .text(stringValue) }
+        return integerValue(intValue)
+    }
+}
+
+// MARK: - Numbers
+
+func integerValue<T: BinaryInteger>(_ value: T) -> Value {
+    // The argument of a negative integer is -1 - n, which is ~n.
+    value < 0 ? .negint(UInt64(truncatingIfNeeded: ~value)) : .uint(UInt64(truncatingIfNeeded: value))
+}
+
+/// A CBOR value as an integer, if it is one and fits.
+func integer<T: FixedWidthInteger>(from value: Value) -> T? {
+    switch value {
+    case .uint(let n): return T(exactly: n)
     case .negint(let n):
-        // value = -(n + 1) = -n - 1. It fits in Int exactly when n <= Int.max
-        // (n == Int.max gives Int.min); computing -n - 1 cannot overflow.
-        guard let m = Int(exactly: n) else { return nil }
-        return -m - 1
-    default:
-        return nil
+        guard T.isSigned, let positive = T(exactly: n) else { return nil }
+        return ~positive
+    default: return nil
     }
 }
 
@@ -113,118 +141,4 @@ func numberAsDouble(_ v: Value) -> Double? {
     default:
         return nil
     }
-}
-
-// MARK: - Date
-
-/// Format a `Date` as an RFC 3339 / ISO 8601 UTC string with millisecond
-/// precision. A fixed format and UTC time zone keep this deterministic across
-/// platforms.
-func iso8601String(from date: Date) -> String {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.timeZone = TimeZone(identifier: "UTC")
-    f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
-    return f.string(from: date)
-}
-
-/// Parse an RFC 3339 / ISO 8601 UTC string into a `Date`.
-func dateFromISO8601(_ s: String) throws -> Date {
-    let f = DateFormatter()
-    f.locale = Locale(identifier: "en_US_POSIX")
-    f.timeZone = TimeZone(identifier: "UTC")
-    f.dateFormat = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'"
-    guard let d = f.date(from: s) else {
-        throw CBORCodableError(kind: .invalidDate, codingPath: [])
-    }
-    return d
-}
-
-/// A CBOR value as a `Date`, per the given strategy.
-func valueAsDate(_ v: Value, strategy: CBORDecoder.DateDecodingStrategy) throws -> Date {
-    switch strategy {
-    case .tag0:
-        guard case .tag(let n, .text(let s)) = v, n == Tags.dateTime else {
-            throw CBORCodableError(kind: .invalidDate, codingPath: [])
-        }
-        return try dateFromISO8601(s)
-    case .tag1:
-        guard case .tag(let n, let content) = v, n == Tags.epoch,
-              let d = numberAsDouble(content) else {
-            throw CBORCodableError(kind: .invalidDate, codingPath: [])
-        }
-        return Date(timeIntervalSince1970: d)
-    case .plain:
-        guard let d = numberAsDouble(v) else {
-            throw CBORCodableError(kind: .invalidDate, codingPath: [])
-        }
-        return Date(timeIntervalSinceReferenceDate: d)
-    }
-}
-
-// MARK: - Decimal
-
-/// A `Decimal` as a tag 4 decimal fraction `[mantissa, exponent]`, where the
-/// value is `mantissa * 10^exponent`. The mantissa is signed (carries the sign).
-///
-/// Uses `Decimal.description` (always a plain decimal string, never scientific
-/// notation) so it is portable to both Apple Foundation and
-/// swift-corelibs-foundation.
-func decimalAsValue(_ d: Decimal) throws -> Value {
-    let text = d.description
-    var body = text
-    var negative = false
-    if body.hasPrefix("-") {
-        negative = true
-        body.removeFirst()
-    }
-    // Split on the decimal point. `frac` may be empty for whole numbers.
-    let parts = body.split(separator: ".", omittingEmptySubsequences: false)
-    let intPart = parts.first ?? ""
-    let fracPart = parts.count > 1 ? parts[1] : ""
-    // The value is (intPart + fracPart) * 10^(-fracPart.count).
-    let digits = intPart + fracPart
-    guard let mag = UInt64(digits) else {
-        throw CBORCodableError(kind: .decimalTooLarge, codingPath: [])
-    }
-    // A negative value needs the magnitude to fit in Int64 (so it negates).
-    if negative, mag > UInt64(Int64.max) {
-        throw CBORCodableError(kind: .decimalTooLarge, codingPath: [])
-    }
-    let m: Int64 = negative ? -Int64(mag) : Int64(mag)
-    let e = -fracPart.count
-    return .tag(Tags.decimalFraction,
-                .array([intAsValue(Int(m)), intAsValue(e)]))
-}
-
-/// A tag 4 decimal fraction as a `Decimal`. The value is `mantissa * 10^exponent`,
-/// reconstructed exactly (no `Double` round-trip).
-func valueAsDecimal(_ v: Value) throws -> Decimal {
-    guard case .tag(let n, .array(let a)) = v, n == Tags.decimalFraction, a.count == 2,
-          let m = valueAsInt(a[0]), let e = valueAsInt(a[1]),
-          let m64 = Int64(exactly: m), let e16 = Int16(exactly: e) else {
-        throw CBORCodableError(kind: .invalidDecimal, codingPath: [])
-    }
-    // Absolute value of the mantissa as an unsigned, so `Int.min` is safe.
-    // `UInt64(bitPattern: m64)` is the two's-complement magnitude (2^64 + m64
-    // for negative m64); wrapping `0 &-` recovers the true magnitude without
-    // the non-wrapping `-` trapping on underflow.
-    let negative = m64 < 0
-    let mAbs: UInt64 = negative ? (0 &- UInt64(bitPattern: m64)) : UInt64(m64)
-    let digits = String(mAbs)
-    let exp = Int(e16)
-    var body: String
-    if exp >= 0 {
-        body = digits + String(repeating: "0", count: exp)
-    } else if -exp >= digits.count {
-        body = "0." + String(repeating: "0", count: -exp - digits.count) + digits
-    } else {
-        let split = digits.count + exp
-        body = String(digits.prefix(split)) + "." + String(digits.suffix(-exp))
-    }
-    let text = (negative ? "-" : "") + body
-    guard let d = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")) else {
-        throw CBORCodableError(kind: .invalidDecimal, codingPath: [])
-    }
-    return d
 }

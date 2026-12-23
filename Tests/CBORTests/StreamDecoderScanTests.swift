@@ -74,13 +74,33 @@ final class StreamDecoderScanTests: XCTestCase {
 
     func testIncompleteItemsWaitForMoreBytes() throws {
         let partials: [[UInt8]] = [[0x9F, 0x01], [0x5F, 0x41], [0xBF, 0x01], [0xC1], [0x19, 0x01],
-                                   [0x7F, 0x62, 0xC3], [0x82, 0x01], [0x5B, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]]
+                                   [0x7F, 0x62, 0xC3], [0x82, 0x01], [0x5A, 0x3F, 0xFF, 0xFF, 0xFF], [0x9B, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]]
         for bytes in partials {
             var decoder = CBORStreamDecoder()
             decoder.feed(bytes)
             XCTAssertNil(try decoder.next(), "\(bytes)")
             XCTAssertNil(try decoder.next(), "\(bytes)")
         }
+    }
+
+    func testStringsLongerThanAnItemMayBeAreRefusedAtOnce() throws {
+        for bytes: [UInt8] in [[0x5B, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], [0x7A, 0x40, 0, 0, 1], [0x81, 0x7F, 0x7A, 0x40, 0, 0, 1]] {
+            var decoder = CBORStreamDecoder()
+            decoder.feed(bytes)
+            XCTAssertThrowsError(try decoder.next()) { XCTAssertEqual(($0 as? CBORDecodingError)?.kind, .sizeLimitExceeded) }
+        }
+    }
+
+    func testErrorOffsetsCountFromTheFirstByte() throws {
+        var decoder = CBORStreamDecoder()
+        for _ in 0..<1000 {
+            decoder.feed([0x82, 0x01, 0x02])
+            XCTAssertNotNil(try decoder.next())
+        }
+        decoder.feed([0x82, 0x01])
+        XCTAssertThrowsError(try decoder.finish()) { XCTAssertEqual(($0 as? CBORDecodingError)?.offset, 3002) }
+        decoder.feed([0x1C])
+        XCTAssertThrowsError(try decoder.next()) { XCTAssertEqual(($0 as? CBORDecodingError)?.offset, 3003) }
     }
 
     func testMaxInputBytesCountsOnlyThePendingItem() throws {

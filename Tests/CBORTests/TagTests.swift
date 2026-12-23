@@ -58,7 +58,7 @@ final class TagTests: XCTestCase {
     func testDecimalFraction() {
         // 1.2345 = 12345 * 10^-4.
         let v = Tags.decimalFraction(.uint(12345), -4)
-        XCTAssertEqual(v, .tag(4, .array([.uint(12345), .negint(3)])))
+        XCTAssertEqual(v, .tag(4, .array([.negint(3), .uint(12345)])))
         let p = Tags.decimalFraction(from: v)
         XCTAssertEqual(p?.numerator, .uint(12345))
         XCTAssertEqual(p?.exponent, -4)
@@ -69,36 +69,43 @@ final class TagTests: XCTestCase {
     }
 
     func testBigfloat() {
-        // 1.5 * 2^10 = 1536.
-        let v = Tags.bigfloat(.double(1.5), 10)
-        XCTAssertEqual(v, .tag(5, .array([.double(1.5), .uint(10)])))
+        // 3 * 2^-1 = 1.5, the example of RFC 8949 section 3.4.4.
+        let v = Tags.bigfloat(.uint(3), -1)
+        XCTAssertEqual(try CBORValueEncoder().encode(v), [0xC5, 0x82, 0x20, 0x03])
         let p = Tags.bigfloat(from: v)
-        XCTAssertEqual(p?.mantissa, .double(1.5))
-        XCTAssertEqual(p?.exponent, 10)
-        XCTAssertNil(Tags.bigfloat(from: .array([.double(1.5), .uint(10)])))
+        XCTAssertEqual(p?.mantissa, .uint(3))
+        XCTAssertEqual(p?.exponent, -1)
+        XCTAssertNil(Tags.bigfloat(from: .array([.negint(0), .uint(3)])))
+        // The mantissa is an integer or a bignum.
+        XCTAssertNil(Tags.bigfloat(from: .tag(5, .array([.uint(1), .double(1.5)]))))
+        XCTAssertNotNil(Tags.bigfloat(from: Tags.bigfloat(Tags.bignumPositive([1, 0, 0, 0, 0, 0, 0, 0, 0]), 1)))
+    }
+
+    func testDecimalFractionOfTheRFC() throws {
+        // 273.15, the example of RFC 8949 section 3.4.4.
+        XCTAssertEqual(try CBORValueEncoder().encode(Tags.decimalFraction(.uint(27315), -2)), [0xC4, 0x82, 0x21, 0x19, 0x6A, 0xB3])
+        XCTAssertEqual(try CBOREncoder().encodeBytes(XCTUnwrap(Decimal(string: "273.15"))), [0xC4, 0x82, 0x21, 0x19, 0x6A, 0xB3])
+        XCTAssertEqual(try CBORDecoder().decode(Decimal.self, from: [0xC4, 0x82, 0x21, 0x19, 0x6A, 0xB3]), Decimal(string: "273.15"))
     }
 
     // MARK: - Tags 21, 22, 23: expected encodings
 
-    func testExpectedBytes() {
-        let v = Tags.expectedBytes([0x01, 0x02])
-        XCTAssertEqual(v, .tag(21, .bytes([0x01, 0x02])))
-        XCTAssertEqual(Tags.expectedBytes(from: v), [0x01, 0x02])
-        XCTAssertNil(Tags.expectedBytes(from: .bytes([0x01, 0x02])))
+    func testExpectedLaterEncoding() {
+        // The content is any item (RFC 8949 section 3.4.5.2).
+        let content = Value.array([.bytes([1, 2]), .text("a")])
+        XCTAssertEqual(Tags.expectedBase64URL(content), .tag(21, content))
+        XCTAssertEqual(Tags.expectedBase64(content), .tag(22, content))
+        XCTAssertEqual(Tags.expectedBase16(content), .tag(23, content))
+        XCTAssertEqual(Tags.expectedBase64URL(from: .tag(21, content)), content)
+        XCTAssertEqual(Tags.expectedBase64(from: .tag(22, content)), content)
+        XCTAssertEqual(Tags.expectedBase16(from: .tag(23, content)), content)
+        XCTAssertNil(Tags.expectedBase16(from: .tag(22, content)))
+        XCTAssertNil(Tags.expectedBase16(from: content))
     }
 
-    func testExpectedText() {
-        let v = Tags.expectedText("hello")
-        XCTAssertEqual(v, .tag(22, .text("hello")))
-        XCTAssertEqual(Tags.expectedText(from: v), "hello")
-        XCTAssertNil(Tags.expectedText(from: .text("hello")))
-    }
-
-    func testExpectedArray() {
-        let v = Tags.expectedArray([.uint(1), .uint(2)])
-        XCTAssertEqual(v, .tag(23, .array([.uint(1), .uint(2)])))
-        XCTAssertEqual(Tags.expectedArray(from: v), [.uint(1), .uint(2)])
-        XCTAssertNil(Tags.expectedArray(from: .array([.uint(1), .uint(2)])))
+    func testMIMEMessage() {
+        XCTAssertEqual(Tags.mimeMessage(from: .tag(36, .text("MIME-Version: 1.0"))), "MIME-Version: 1.0")
+        XCTAssertEqual(Tags.mimeMessage("a"), .tag(36, .text("a")))
     }
 
     // MARK: - Tag 24: encoded CBOR
@@ -172,9 +179,9 @@ final class TagTests: XCTestCase {
             Tags.bignumNegative([0x01, 0, 0, 0, 0, 0, 0, 0, 0x01]),
             Tags.decimalFraction(.uint(12345), -4),
             Tags.bigfloat(.double(1.5), 10),
-            Tags.expectedBytes([0x01]),
-            Tags.expectedText("hi"),
-            Tags.expectedArray([.uint(1)]),
+            Tags.expectedBase64URL(.bytes([0x01])),
+            Tags.expectedBase64(.bytes([0x02])),
+            Tags.expectedBase16(.array([.bytes([0x03])])),
             Tags.encodedCBOR(.uint(42)),
             Tags.uri("https://example.com"),
             Tags.base64url("aGVsbG8="),

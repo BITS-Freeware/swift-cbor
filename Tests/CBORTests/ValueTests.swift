@@ -131,7 +131,7 @@ final class ValueTests: XCTestCase {
     // MARK: - Float edge cases
 
     func testFloatZero() {
-        // -0.0 == 0.0 per RFC 8949 §3.3.2
+        // -0.0 == 0.0 per RFC 8949 §5.6.1
         XCTAssertEqual(Value.double(-0.0), Value.double(0.0))
         XCTAssertEqual(Value.single(-0.0), Value.single(0.0))
         XCTAssertEqual(Value.half(-0.0), Value.half(0.0))
@@ -160,7 +160,7 @@ final class ValueTests: XCTestCase {
     }
 
     func testFloatNaNCrossPrecision() {
-        // RFC 8949 §3.3.2: NaN values are equivalent if they have the same
+        // RFC 8949 §5.6.1: NaN values are equivalent if they have the same
         // significand after zero-extending both significands at the right to 64 bits.
         //
         // The canonical NaNs (the ones used in the RFC examples) all have a
@@ -223,7 +223,7 @@ final class ValueTests: XCTestCase {
         XCTAssertNotEqual(Value.double(max), Value.double(.infinity))
     }
 
-    // MARK: - Cross-type distinctness (RFC 8949 §3.3.2)
+    // MARK: - Cross-type distinctness (RFC 8949 §5.6.1)
 
     func testIntegerDistinctFromFloat() {
         // "numerically equivalent integer and floating-point values are distinct"

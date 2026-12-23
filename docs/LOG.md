@@ -1,0 +1,21 @@
+# Log
+
+Older entries of the log in `STATUS.md`.
+
+- 2026-12-02: repository set up with README, AGENTS, ROADMAP, and STATUS.
+- 2026-12-02: M0 built — package, CI, vendored vectors + SOURCE.md, harness; `scripts/check.sh` green locally (5/5).
+- 2026-12-02: pushed M0 (`52793ab`); CI red — macOS Float16 availability + Linux setup-swift unsupported Ubuntu. Fixed: pinned `ubuntu-24.04`, declared platform floors (`689683f`).
+- 2026-12-02: macOS leg green; Linux leg failed on `no such module 'Testing'` (Swift 5.10 has no Swift Testing). Switched tests to XCTest (`bb5428b`).
+- 2026-12-02: CI green on both legs (run 46998373176). M0 done. Moving to M1.
+- 2026-12-02: M1 done — cross-precision float equality/hashing per RFC 8949 §3.3.2 + 36 unit tests (36/36 local). Pushed `717dfa3`; CI green on both legs (run 47005320235).
+- 2026-12-02: M2 decoder core — `Decoder` decodes every major type, definite and indefinite lengths, all additional-information values, with UTF-8 checking and byte-offset errors. All 82 `appendix_a.json` vectors decode to their expected values. Pushed `af19dce`.
+- 2026-12-02: M2 done — fixed decoder crash on huge declared lengths (`Int(exactly:)` via `readLength`, overflow-safe guards) and added `WellFormednessTests` covering every RFC 8949 Appendix F not-well-formed example (subkinds 1–5 + all "too little data" cases). 75 unit tests green locally.
+- 2026-12-03: M3 done — full `Encoder` (preferred + deterministic), decoder preserves tags, fixed stale test expectations (simple 21 = true, tag 0xffffffff = ai 26, simple 0 representable, inverted conformance assertion). 85 unit tests green locally. Pushed `0f763f0`.
+- 2026-12-03: M3 Done-when fully evidenced — added `testNonOracleRoundtripVectorsEncodeToExactHex` covering the 19 non-oracle `roundtrip: true` vectors (bignums, special floats, simple values, tags, empty/short bytes, and maps with integer or byte string keys). All 66 roundtrip vectors now byte-match. 85 unit tests green. Pushed `cbb0c96`.
+- 2026-12-03: M4 done — `Diagnostic.write` + `Diagnostic.read` (RFC 8949 §8). All 82 vectors' `diagnostic` field matches the writer and reads back to the same value. Fixed writer negint overflow at -2^64 and -0.0 normalization. 103 unit tests green locally.
+- 2026-12-03: M5 done — `Tags` typed helpers for tags 0, 1, 2, 3, 4, 5, 21–23, 24, 32, 33, 34, 55799 (construct + extract), unknown tags pass through. 16 `TagTests` both ways incl. bignum beyond 64 bits. 119 unit tests green locally.
+- 2026-12-03: M6 done — `CBOREncoder`/`CBORDecoder` (structs, enums, optionals, arrays, dicts string+int keys, `Data`, `Date` tag0/tag1/plain, `Decimal` tag4, nested, both key strategies). Fixed `valueAsDecimal` underflow trap (`0 - UInt64` → `0 &-`) that crashed on negative mantissas. Added nested-model-in-both-key-strategies test. 138 unit tests green locally.
+- 2026-12-03: M7 done — `CBORStreamDecoder` (item-by-item from `FileHandle`/`AsyncSequence`, reuses bulk `decodeItem`), 7 stream tests incl. every vector split at every byte boundary, `CBORBenchmark` (1,000,000 maps: encode 0.192s / decode 0.320s) with quick mode in `scripts/check.sh`. 145 unit tests green locally. Pushed `cae7303`; Linux leg failed (Swift 5.10 won't infer `AsyncSequence`/`AsyncIteratorProtocol` nested types) — added explicit `Element`/`AsyncIterator` typealiases to `CBORAsyncItems`/`CBORAsyncItemsIterator` (`78f3229`) and the test helper `ArrayAsyncSequence`/`ArrayAsyncIterator` (`957fa86`). CI green on both legs (run 47162671818).
+- 2026-12-03: M8 done — README API guide (all examples verified against the real API), `CHANGELOG.md` for 0.1.0, `READMEExampleTests` (9 tests) locking the README examples to the public surface. 154 unit tests green locally. Pushed docs (`5d23e78`, `c1e6d2c`); CI green on both legs for `c1e6d2c` (run 47164372869). Tagged and pushed `v0.1.0` at `c1e6d2c`. All milestones complete; "Move to BITS-Freeware" listed under Needs the Maintainer.
+- 2026-12-03: moved to BITS-Freeware/swift-cbor.
+- 2026-12-04: audit fixes — tag depth limit, allKeys trap, linear Codable maps, stream maxInputBytes, encoder/diagnostic depth limits, deterministic NaN, non-product benchmark, Sendable; 14 new hostile-input tests (168 total).

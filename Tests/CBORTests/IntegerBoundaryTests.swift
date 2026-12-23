@@ -74,16 +74,16 @@ final class IntegerBoundaryTests: XCTestCase {
     }
 
     func testDecimalFractionHelperRefusesOutOfRangeExponent() throws {
-        XCTAssertNil(Tags.decimalFraction(from: try decode("c482013bffffffffffffffff")))
-        XCTAssertNil(Tags.decimalFraction(from: try decode("c482013b8000000000000000")))
-        XCTAssertNil(Tags.bigfloat(from: try decode("c582011bffffffffffffffff")))
-        let r = Tags.decimalFraction(from: try decode("c482013b7fffffffffffffff"))
+        XCTAssertNil(Tags.decimalFraction(from: try decode("c4823bffffffffffffffff01")))
+        XCTAssertNil(Tags.decimalFraction(from: try decode("c4823b800000000000000001")))
+        XCTAssertNil(Tags.bigfloat(from: try decode("c5821bffffffffffffffff01")))
+        let r = Tags.decimalFraction(from: try decode("c4823b7fffffffffffffff01"))
         XCTAssertEqual(r?.exponent, Int.min)
     }
 
     func testDecimalFractionHelperAcceptsIntMinExponent() throws {
         let v = Tags.decimalFraction(.uint(1), Int.min)
-        XCTAssertEqual(v, .tag(4, .array([.uint(1), .negint(UInt64(Int.max))])))
+        XCTAssertEqual(v, .tag(4, .array([.negint(UInt64(Int.max)), .uint(1)])))
         XCTAssertEqual(Tags.bigfloat(from: Tags.bigfloat(.uint(3), Int.min))?.exponent, Int.min)
     }
 }

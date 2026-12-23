@@ -12,7 +12,11 @@ import Foundation
 /// items to definite length (RFC 8949 section 3 treats them as the same
 /// data-model value). The reader still accepts the indefinite-length form
 /// (the `_` marker), so a diagnostic such as `(_ h'0102', h'030405')`
-/// parses to the same value as `[h'0102', h'030405']`.
+/// parses to the same value as `h'0102030405'`. For the same reason it skips
+/// encoding indicators such as `_1` (section 8.1).
+///
+/// The writer shows a bignum as the tagged byte string it is,
+/// `2(h'010000000000000000')`. The reader also takes the plain number.
 public enum Diagnostic {
     // MARK: - Writer
 
@@ -51,7 +55,15 @@ public enum Diagnostic {
             }
             return "-\(n + 1)"
         case .bytes(let b):
-            return "h'\(b.map { String(format: "%02x", $0) }.joined())'"
+            var text = Array("h'".utf8)
+            text.reserveCapacity(b.count * 2 + 3)
+            let digits = Array("0123456789abcdef".utf8)
+            for byte in b {
+                text.append(digits[Int(byte >> 4)])
+                text.append(digits[Int(byte & 0xF)])
+            }
+            text.append(UInt8(ascii: "'"))
+            return String(decoding: text, as: UTF8.self)
         case .text(let s):
             return "\"" + escapeText(s) + "\""
         case .array(let items):
@@ -122,9 +134,6 @@ public enum Diagnostic {
         if d.isNaN { return "NaN" }
         if d == .infinity { return "Infinity" }
         if d == -.infinity { return "-Infinity" }
-        // Normalize -0.0 to 0.0: they are the same value (RFC 8949 §3.3.2),
-        // and the canonical diagnostic form uses 0.0.
-        if d == 0 { return "0.0" }
         return String(d)
     }
 

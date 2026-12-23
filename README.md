@@ -2,7 +2,7 @@
 
 CBOR (RFC 8949) for Swift: encode and decode the full data model, deterministic
 encoding, diagnostic notation, and `Codable` support. No dependencies. Works on
-macOS (Apple Silicon), iOS and Linux. `Value.half` uses `Float16`, which Swift
+macOS (Apple Silicon), iOS, and Linux. `Value.half` uses `Float16`, which Swift
 does not provide on Intel Macs (x86_64 macOS), so the package does not build there.
 
 License: MIT.
@@ -45,9 +45,9 @@ enum Value {
 }
 ```
 
-`Value` is `Equatable` and `Hashable`. Floating-point equality follows RFC 8949
-§3.3.2, so a value encoded as a half compares equal to the same number encoded
-as a double.
+`Value` is `Equatable` and `Hashable`, as RFC 8949 §5.6.1 defines equality: a
+half equals a double with the same number but no integer does, text is compared
+byte by byte, and the order of the entries of a map does not count.
 
 ## Encoding
 
@@ -80,12 +80,16 @@ let (value, end) = try decoder.decode(bytes)
 // `value` is the decoded item; `end` is the offset just past it.
 ```
 
-Limits guard against hostile input (deep nesting of arrays, maps and tags,
+Limits guard against hostile input (deep nesting of arrays, maps, and tags,
 absurd declared lengths). `maxDepth` defaults to 100:
 
 ```swift
 let strict = CBORValueDecoder(limits: .init(maxDepth: 32, maxInputBytes: 1 << 20))
 ```
+
+A map with two equal keys is well-formed but not valid. By default all its
+entries are kept; `Limits(rejectsDuplicateKeys: true)` refuses it, which is the
+safer choice when several programs must read a message in the same way.
 
 Errors are `CBORDecodingError`, with a `kind` (`.truncated`, `.lengthPastEnd`,
 `.invalidUTF8`, `.depthLimitExceeded`, …) and the byte `offset` where the problem was
@@ -99,6 +103,9 @@ found.
 let text = Diagnostic.write(value)      // e.g. "123" or "h'010203'"
 let back = try Diagnostic.read(text)    // round-trips to the same Value
 ```
+
+The reader also knows `b64''`, `b32''`, and `h32''`, integers of any size, and
+the encoding indicators of §8.1, which it skips.
 
 Both directions are depth-limited (`maxDepth`, default 256): `read` throws
 `DiagnosticError.depthLimitExceeded`, `write` prints `...` for anything deeper
@@ -126,7 +133,7 @@ let point = try decoder.decode(Point.self, from: data)
 Both support strategies for `Date` and for map keys:
 
 ```swift
-// Date: .tag0 (RFC 3339 text), .tag1 (epoch seconds), or .plain (seconds
+// Date: .tag0 (RFC 3339 text, any offset and precision), .tag1 (epoch seconds), or .plain (seconds
 // since 2001-01-01). Default is .tag0.
 CBOREncoder(dateEncodingStrategy: .tag1)
 
@@ -134,6 +141,13 @@ CBOREncoder(dateEncodingStrategy: .tag1)
 // (integer raw values, COSE/CWT style).
 CBORDecoder(keyStrategy: .byIntegerCodingKeys)
 ```
+
+For output that is the same every time, also for dictionaries, use
+`CBOREncoder(mode: .deterministic)`.
+
+`Decimal` is a decimal fraction (tag 4) and keeps its exact value. `Data` is a
+byte string. `undefined` reads as nil, and tag 55799, which marks data as CBOR,
+is skipped. The decoder expects one item and refuses bytes after it.
 
 Supported types: structs, enums (simple and with associated values), optionals,
 arrays, dictionaries (string and integer keys), `Data`, `Date`, `Decimal`, and

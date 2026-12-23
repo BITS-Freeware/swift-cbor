@@ -11,6 +11,10 @@ public struct CBORDecodingError: Error, Sendable, CustomStringConvertible {
         case lengthPastEnd
         case depthLimitExceeded
         case sizeLimitExceeded
+        /// Two keys of a map are equal, and the limits do not allow that.
+        case duplicateKey
+        /// Bytes follow the item where only one item is expected.
+        case trailingBytes
     }
 
     public let kind: Kind
@@ -29,14 +33,20 @@ public struct CBORDecodingError: Error, Sendable, CustomStringConvertible {
 public struct CBORValueDecoder: Sendable {
     /// Limits on the decoded data.
     public struct Limits: Sendable {
-        /// Maximum nesting depth of arrays, maps and tags.
+        /// Maximum nesting depth of arrays, maps, and tags.
         public var maxDepth: Int
         /// Maximum total size in bytes of the input.
         public var maxInputBytes: Int
 
-        public init(maxDepth: Int = 100, maxInputBytes: Int = 1 << 30) {
+        /// Whether a map with two equal keys is refused, with an error of the
+        /// kind `duplicateKey`. Such a map is well-formed but not valid (RFC
+        /// 8949 section 5.6), and which entry counts is up to each reader.
+        public var rejectsDuplicateKeys: Bool
+
+        public init(maxDepth: Int = 100, maxInputBytes: Int = 1 << 30, rejectsDuplicateKeys: Bool = false) {
             self.maxDepth = maxDepth
             self.maxInputBytes = maxInputBytes
+            self.rejectsDuplicateKeys = rejectsDuplicateKeys
         }
     }
 
@@ -57,6 +67,13 @@ public struct CBORValueDecoder: Sendable {
         var pos = 0
         let value = try decodeItem(&pos, bytes, depth: 0)
         return (value, pos)
+    }
+
+    /// Decode a single CBOR item that is all of `bytes`.
+    func decodeOnly(_ bytes: [UInt8]) throws -> Value {
+        let (value, end) = try decode(bytes)
+        guard end == bytes.count else { throw CBORDecodingError(kind: .trailingBytes, offset: end) }
+        return value
     }
 
     /// Decode a single CBOR item from `data`.
@@ -280,6 +297,7 @@ public struct CBORValueDecoder: Sendable {
                 throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
             }
             var entries: [(key: Value, value: Value)] = []
+            var keys: Set<Value> = []
             while true {
                 guard pos < bytes.count else {
                     throw CBORDecodingError(kind: .truncated, offset: pos)
@@ -288,9 +306,7 @@ public struct CBORValueDecoder: Sendable {
                     pos += 1
                     break
                 }
-                let key = try decodeItem(&pos, bytes, depth: depth + 1)
-                let value = try decodeItem(&pos, bytes, depth: depth + 1)
-                entries.append((key: key, value: value))
+                entries.append(try readEntry(&pos, bytes, depth: depth + 1, keys: &keys))
             }
             return .map(entries)
         }
@@ -299,12 +315,22 @@ public struct CBORValueDecoder: Sendable {
             throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
         }
         var entries: [(key: Value, value: Value)] = []
+        var keys: Set<Value> = []
         for _ in 0..<count {
-            let key = try decodeItem(&pos, bytes, depth: depth + 1)
-            let value = try decodeItem(&pos, bytes, depth: depth + 1)
-            entries.append((key: key, value: value))
+            entries.append(try readEntry(&pos, bytes, depth: depth + 1, keys: &keys))
         }
         return .map(entries)
+    }
+
+    /// Read a key and its value. `keys` holds the keys so far if equal keys
+    /// are refused.
+    private func readEntry(_ pos: inout Int, _ bytes: [UInt8], depth: Int, keys: inout Set<Value>) throws -> (key: Value, value: Value) {
+        let start = pos
+        let key = try decodeItem(&pos, bytes, depth: depth)
+        if limits.rejectsDuplicateKeys, !keys.insert(key).inserted {
+            throw CBORDecodingError(kind: .duplicateKey, offset: start)
+        }
+        return (key, try decodeItem(&pos, bytes, depth: depth))
     }
 
     // MARK: - Simple / float / bool / null
