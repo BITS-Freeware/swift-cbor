@@ -6,6 +6,8 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 **Data written by 0.1.0 may read back differently.** 0.1.0 wrote decimal
 fractions (`Decimal`, `CBORTags.decimalFraction`) and bigfloats with the exponent
 and the mantissa in the wrong order. No other CBOR reader understood them, and
@@ -163,4 +165,5 @@ First release. A dependency-free Swift library for CBOR (RFC 8949).
 - Swift 5.10 or later; macOS 13+, iOS 16+. Builds on Linux.
 - MIT licensed.
 
+[0.2.0]: https://github.com/BITS-Freeware/swift-cbor/releases/tag/v0.2.0
 [0.1.0]: https://github.com/BITS-Freeware/swift-cbor/releases/tag/v0.1.0

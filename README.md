@@ -17,7 +17,7 @@ Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/BITS-Freeware/swift-cbor.git", from: "0.1.0"),
+    .package(url: "https://github.com/BITS-Freeware/swift-cbor.git", from: "0.2.0"),
 ],
 targets: [
     .target(name: "MyTarget", dependencies: [.product(name: "CBOR", package: "swift-cbor")]),
