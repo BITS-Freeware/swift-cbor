@@ -95,7 +95,7 @@ final class ExactJSONParser {
     }
 
     static func parse(_ text: String) throws -> JSONValue {
-        var p = ExactJSONParser(text)
+        let p = ExactJSONParser(text)
         p.skipWS()
         let v = try p.parseValue()
         p.skipWS()

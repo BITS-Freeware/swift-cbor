@@ -45,18 +45,14 @@ public struct CBORDecoder: Decoder {
         self.userInfo = [:]
     }
 
-    private init(value: Value,
-                 dateStrategy: DateDecodingStrategy,
-                 keyStrategy: KeyStrategy,
-                 limits: CBORValueDecoder.Limits,
-                 codingPath: [CodingKey],
-                 userInfo: [CodingUserInfoKey: Any]) {
+    /// A decoder for a value inside the one that `parent` decodes.
+    private init(parent: CBORDecoder, value: Value, codingPath: [CodingKey]) {
         self.value = value
-        self.dateStrategy = dateStrategy
-        self.keyStrategy = keyStrategy
-        self.limits = limits
+        self.dateStrategy = parent.dateStrategy
+        self.keyStrategy = parent.keyStrategy
+        self.limits = parent.limits
         self.codingPath = codingPath
-        self.userInfo = userInfo
+        self.userInfo = parent.userInfo
     }
 
     // MARK: - Public API
@@ -66,39 +62,28 @@ public struct CBORDecoder: Decoder {
         try decode(type, from: [UInt8](data))
     }
 
-    /// Decode a `Codable` value from a CBOR byte array.
+    /// Decode a `Codable` value from a CBOR byte array, which holds one item
+    /// and nothing else. To read items that follow each other, use
+    /// `CBORStreamDecoder` or `CBORValueDecoder`, which says where one ends.
     public func decode<T: Decodable>(_ type: T.Type, from bytes: [UInt8]) throws -> T {
-        let v = try CBORValueDecoder(limits: limits).decode(bytes).value
-        if type is Date.Type {
-            return try valueAsDate(v, strategy: dateStrategy) as! T
-        }
-        if type is Data.Type {
-            return try valueAsData(v) as! T
-        }
-        if type is Decimal.Type {
-            return try valueAsDecimal(v) as! T
-        }
-        let child = CBORDecoder(value: v,
-                                dateStrategy: dateStrategy,
-                                keyStrategy: keyStrategy,
-                                limits: limits,
-                                codingPath: [],
-                                userInfo: userInfo)
-        return try T(from: child)
+        var value = try CBORValueDecoder(limits: limits).decodeOnly(bytes)
+        // Tag 55799 only marks the data as CBOR.
+        while let content = Tags.selfDescribed(from: value) { value = content }
+        return try decode(type, value, nil)
     }
 
     // MARK: - Decoder protocol
 
     public func container<Key: CodingKey>(keyedBy type: Key.Type) throws -> KeyedDecodingContainer<Key> {
         guard case .map(let entries) = value else {
-            throw CBORCodableError(kind: .typeMismatch("map"), codingPath: pathStrings)
+            throw error(.typeMismatch("map"), nil)
         }
         return KeyedDecodingContainer(KeyedDecodingContainerImpl<Key>(decoder: self, entries: entries))
     }
 
     public func unkeyedContainer() throws -> UnkeyedDecodingContainer {
         guard case .array(let items) = value else {
-            throw CBORCodableError(kind: .typeMismatch("array"), codingPath: pathStrings)
+            throw error(.typeMismatch("array"), nil)
         }
         return UnkeyedDecodingContainerImpl(decoder: self, items: items)
     }
@@ -109,160 +94,78 @@ public struct CBORDecoder: Decoder {
 
     // MARK: - Internals
 
-    var pathStrings: [String] { codingPath.map { $0.stringValue } }
-
-    func makeChild(value: Value, path: [CodingKey]) -> CBORDecoder {
-        CBORDecoder(value: value,
-                    dateStrategy: dateStrategy,
-                    keyStrategy: keyStrategy,
-                    limits: limits,
-                    codingPath: path,
-                    userInfo: userInfo)
+    /// The error for the value at `key` in this one, or for this one.
+    func error(_ kind: CBORCodableError.Kind, _ key: CodingKey?) -> CBORCodableError {
+        CBORCodableError(kind: kind, codingPath: (codingPath + (key.map { [$0] } ?? [])).map(\.stringValue))
     }
 
-    func typeMismatch<T>(_ type: T.Type, found: Value) -> CBORCodableError {
-        CBORCodableError(kind: .typeMismatch(String(describing: T.self)), codingPath: pathStrings)
-    }
-}
-
-/// A CBOR byte string as `Data`.
-func valueAsData(_ v: Value) throws -> Data {
-    guard case .bytes(let b) = v else {
-        throw CBORCodableError(kind: .invalidData, codingPath: [])
-    }
-    return Data(b)
-}
-
-// MARK: - Containers
-
-private struct SingleValueDecodingContainerImpl: SingleValueDecodingContainer {
-    let decoder: CBORDecoder
-
-    var codingPath: [CodingKey] { decoder.codingPath }
-    var userInfo: [CodingUserInfoKey: Any] { decoder.userInfo }
-
-    init(decoder: CBORDecoder) { self.decoder = decoder }
-
-    func decodeNil() -> Bool {
-        if case .null = decoder.value { return true }
-        return false
+    func child(_ value: Value, _ key: CodingKey?) -> CBORDecoder {
+        CBORDecoder(parent: self, value: value, codingPath: codingPath + (key.map { [$0] } ?? []))
     }
 
-    func decode(_ type: Bool.Type) throws -> Bool {
-        switch decoder.value {
+    /// `undefined` is no value to Swift either.
+    static func isNil(_ value: Value) -> Bool {
+        switch value {
+        case .null, .undefined: return true
+        default: return false
+        }
+    }
+
+    func bool(_ value: Value, _ key: CodingKey?) throws -> Bool {
+        switch value {
         case .trueValue: return true
         case .falseValue: return false
-        default: throw decoder.typeMismatch(Bool.self, found: decoder.value)
+        default: throw error(.typeMismatch("Bool"), key)
         }
     }
 
-    func decode(_ type: String.Type) throws -> String {
-        if case .text(let s) = decoder.value { return s }
-        throw decoder.typeMismatch(String.self, found: decoder.value)
+    func string(_ value: Value, _ key: CodingKey?) throws -> String {
+        guard case .text(let text) = value else { throw error(.typeMismatch("String"), key) }
+        return text
     }
 
-    func decode(_ type: Double.Type) throws -> Double {
-        guard let d = numberAsDouble(decoder.value) else {
-            throw decoder.typeMismatch(Double.self, found: decoder.value)
-        }
-        return d
+    func double(_ value: Value, _ key: CodingKey?) throws -> Double {
+        guard let number = numberAsDouble(value) else { throw error(.typeMismatch("Double"), key) }
+        return number
     }
 
-    func decode(_ type: Float.Type) throws -> Float {
-        guard let d = numberAsDouble(decoder.value) else {
-            throw decoder.typeMismatch(Float.self, found: decoder.value)
+    func float(_ value: Value, _ key: CodingKey?) throws -> Float {
+        guard let number = numberAsDouble(value), !number.isFinite || Float(number).isFinite else {
+            throw error(.typeMismatch("Float"), key)
         }
-        return Float(d)
+        return Float(number)
     }
 
-    func decode(_ type: Int.Type) throws -> Int {
-        guard let i = valueAsInt(decoder.value) else {
-            throw decoder.typeMismatch(Int.self, found: decoder.value)
+    func integer<T: FixedWidthInteger>(_ value: Value, _ key: CodingKey?) throws -> T {
+        guard let number: T = CBOR.integer(from: value) else {
+            throw error(.typeMismatch(String(describing: T.self)), key)
         }
-        return i
+        return number
     }
 
-    func decode(_ type: Int8.Type) throws -> Int8 {
-        guard let i = valueAsInt(decoder.value), let r = Int8(exactly: i) else {
-            throw decoder.typeMismatch(Int8.self, found: decoder.value)
+    /// Decode `value`, intercepting `Date`, `Data`, and `Decimal`, whose own
+    /// decoding is made for JSON.
+    func decode<T: Decodable>(_ type: T.Type, _ value: Value, _ key: CodingKey?) throws -> T {
+        if type == Date.self {
+            guard let date = date(value) else { throw error(.invalidDate, key) }
+            return date as! T
         }
-        return r
+        if type == Data.self {
+            guard case .bytes(let bytes) = value else { throw error(.invalidData, key) }
+            return Data(bytes) as! T
+        }
+        if type == Decimal.self {
+            guard let decimal = try? DecimalValue.read(value) else { throw error(.invalidDecimal, key) }
+            return decimal as! T
+        }
+        return try T(from: child(value, key))
     }
 
-    func decode(_ type: Int16.Type) throws -> Int16 {
-        guard let i = valueAsInt(decoder.value), let r = Int16(exactly: i) else {
-            throw decoder.typeMismatch(Int16.self, found: decoder.value)
+    private func date(_ value: Value) -> Date? {
+        switch dateStrategy {
+        case .tag0: return Tags.dateTime(from: value).flatMap(DateText.read)
+        case .tag1: return Tags.epoch(from: value).map(Date.init(timeIntervalSince1970:))
+        case .plain: return numberAsDouble(value).map(Date.init(timeIntervalSinceReferenceDate:))
         }
-        return r
-    }
-
-    func decode(_ type: Int32.Type) throws -> Int32 {
-        guard let i = valueAsInt(decoder.value), let r = Int32(exactly: i) else {
-            throw decoder.typeMismatch(Int32.self, found: decoder.value)
-        }
-        return r
-    }
-
-    func decode(_ type: Int64.Type) throws -> Int64 {
-        guard let i = valueAsInt(decoder.value), let r = Int64(exactly: i) else {
-            throw decoder.typeMismatch(Int64.self, found: decoder.value)
-        }
-        return r
-    }
-
-    func decode(_ type: UInt.Type) throws -> UInt {
-        guard let u = valueAsUInt(decoder.value), let r = UInt(exactly: u) else {
-            throw decoder.typeMismatch(UInt.self, found: decoder.value)
-        }
-        return r
-    }
-
-    func decode(_ type: UInt8.Type) throws -> UInt8 {
-        guard let u = valueAsUInt(decoder.value), let r = UInt8(exactly: u) else {
-            throw decoder.typeMismatch(UInt8.self, found: decoder.value)
-        }
-        return r
-    }
-
-    func decode(_ type: UInt16.Type) throws -> UInt16 {
-        guard let u = valueAsUInt(decoder.value), let r = UInt16(exactly: u) else {
-            throw decoder.typeMismatch(UInt16.self, found: decoder.value)
-        }
-        return r
-    }
-
-    func decode(_ type: UInt32.Type) throws -> UInt32 {
-        guard let u = valueAsUInt(decoder.value), let r = UInt32(exactly: u) else {
-            throw decoder.typeMismatch(UInt32.self, found: decoder.value)
-        }
-        return r
-    }
-
-    func decode(_ type: UInt64.Type) throws -> UInt64 {
-        guard let u = valueAsUInt(decoder.value) else {
-            throw decoder.typeMismatch(UInt64.self, found: decoder.value)
-        }
-        return u
-    }
-
-    func decode<T: Decodable>(_ type: T.Type) throws -> T {
-        if type is Date.Type {
-            return try valueAsDate(decoder.value, strategy: decoder.dateStrategy) as! T
-        }
-        if type is Data.Type {
-            return try valueAsData(decoder.value) as! T
-        }
-        if type is Decimal.Type {
-            return try valueAsDecimal(decoder.value) as! T
-        }
-        let child = decoder.makeChild(value: decoder.value, path: decoder.codingPath)
-        return try T(from: child)
     }
 }
-
-/// A CBOR value as a `UInt64`, or nil if it is not a non-negative integer.
-func valueAsUInt(_ v: Value) -> UInt64? {
-    if case .uint(let u) = v { return u }
-    return nil
-}
-

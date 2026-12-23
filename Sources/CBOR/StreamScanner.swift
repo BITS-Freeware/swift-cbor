@@ -21,6 +21,8 @@ struct ItemScanner: Sendable {
         case complete
         /// The bytes seen so far are not well-formed; decode to get the error.
         case decodeNow
+        /// The item holds a string longer than an item may be.
+        case tooLong
     }
 
     private enum Frame: Sendable {
@@ -42,7 +44,7 @@ struct ItemScanner: Sendable {
     private var depth = 0
 
     /// Continue scanning the item that starts at `base` in `buffer`.
-    mutating func scan(_ buffer: [UInt8], from base: Int, maxDepth: Int) -> Result {
+    mutating func scan(_ buffer: [UInt8], from base: Int, maxDepth: Int, maxBytes: Int) -> Result {
         while true {
             let at = base + offset
             guard at < buffer.count else { return .incomplete }
@@ -88,9 +90,8 @@ struct ItemScanner: Sendable {
                     continue
                 }
                 let start = base + next
-                guard let length = Int(exactly: argument), length <= buffer.count - start else {
-                    return .incomplete
-                }
+                guard let length = Int(exactly: argument), length <= maxBytes else { return .tooLong }
+                guard length <= buffer.count - start else { return .incomplete }
                 if major == 3 && !UTF8Text.isValid(buffer[start..<start + length]) {
                     return .decodeNow
                 }

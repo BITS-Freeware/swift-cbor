@@ -92,7 +92,10 @@ final class FuzzTests: XCTestCase {
             }
             try decoder.finish()
         } catch {
-            return (items, (error as? CBORDecodingError)?.kind)
+            // No input here comes near the size limit, so this is a string whose
+            // declared length does, which the stream need not wait for.
+            let kind = (error as? CBORDecodingError)?.kind
+            return (items, kind == .sizeLimitExceeded ? .truncated : kind)
         }
         return (items, nil)
     }

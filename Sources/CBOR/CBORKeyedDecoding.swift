@@ -1,199 +1,88 @@
 import Foundation
 
+struct SingleValueDecodingContainerImpl: SingleValueDecodingContainer {
+    let decoder: CBORDecoder
+    var codingPath: [CodingKey] { decoder.codingPath }
+
+    func decodeNil() -> Bool { CBORDecoder.isNil(decoder.value) }
+    func decode(_ type: Bool.Type) throws -> Bool { try decoder.bool(decoder.value, nil) }
+    func decode(_ type: String.Type) throws -> String { try decoder.string(decoder.value, nil) }
+    func decode(_ type: Double.Type) throws -> Double { try decoder.double(decoder.value, nil) }
+    func decode(_ type: Float.Type) throws -> Float { try decoder.float(decoder.value, nil) }
+    func decode(_ type: Int.Type) throws -> Int { try decoder.integer(decoder.value, nil) }
+    func decode(_ type: Int8.Type) throws -> Int8 { try decoder.integer(decoder.value, nil) }
+    func decode(_ type: Int16.Type) throws -> Int16 { try decoder.integer(decoder.value, nil) }
+    func decode(_ type: Int32.Type) throws -> Int32 { try decoder.integer(decoder.value, nil) }
+    func decode(_ type: Int64.Type) throws -> Int64 { try decoder.integer(decoder.value, nil) }
+    func decode(_ type: UInt.Type) throws -> UInt { try decoder.integer(decoder.value, nil) }
+    func decode(_ type: UInt8.Type) throws -> UInt8 { try decoder.integer(decoder.value, nil) }
+    func decode(_ type: UInt16.Type) throws -> UInt16 { try decoder.integer(decoder.value, nil) }
+    func decode(_ type: UInt32.Type) throws -> UInt32 { try decoder.integer(decoder.value, nil) }
+    func decode(_ type: UInt64.Type) throws -> UInt64 { try decoder.integer(decoder.value, nil) }
+    func decode<T: Decodable>(_ type: T.Type) throws -> T { try decoder.decode(type, decoder.value, nil) }
+}
+
 struct KeyedDecodingContainerImpl<K: CodingKey>: KeyedDecodingContainerProtocol {
     let decoder: CBORDecoder
-    let entries: [(key: Value, value: Value)]
-    /// Key lookup, built once per container so that decoding a map with n
-    /// entries is O(n) instead of O(n^2). The first entry wins for a
-    /// duplicate key, as before.
+    private let entries: [(key: Value, value: Value)]
+    /// The entries by key, so that decoding a map takes linear time. The
+    /// first of two entries with equal keys counts.
     private let index: [Value: Value]
 
     var codingPath: [CodingKey] { decoder.codingPath }
-    var userInfo: [CodingUserInfoKey: Any] { decoder.userInfo }
 
     init(decoder: CBORDecoder, entries: [(key: Value, value: Value)]) {
         self.decoder = decoder
         self.entries = entries
-        var index: [Value: Value] = [:]
-        index.reserveCapacity(entries.count)
-        for e in entries where index[e.key] == nil {
-            index[e.key] = e.value
-        }
-        self.index = index
+        index = Dictionary(entries.lazy.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
     }
 
-    private func keyAsValue(_ key: K) -> Value {
-        switch decoder.keyStrategy {
-        case .byName:
-            return .text(key.stringValue)
-        case .byIntegerCodingKeys:
-            if let iv = key.intValue { return intAsValue(iv) }
-            return .text(key.stringValue)
-        }
+    private func entry(_ key: some CodingKey) -> Value? {
+        let byInteger = decoder.keyStrategy == .byIntegerCodingKeys
+        if let value = index[key.value(byInteger: byInteger)] { return value }
+        // The integer keys of a dictionary may be integers or text in the data.
+        return key.isNumeral ? index[key.value(byInteger: !byInteger)] : nil
     }
 
-    private func entryValue(forKey key: K) -> Value? {
-        index[keyAsValue(key)]
-    }
-
-    private func requireValue(forKey key: K) throws -> Value {
-        guard let v = entryValue(forKey: key) else {
-            throw CBORCodableError(kind: .valueNotFound, codingPath: decoder.pathStrings + [key.stringValue])
-        }
-        return v
+    private func value(_ key: some CodingKey) throws -> Value {
+        guard let value = entry(key) else { throw decoder.error(.valueNotFound, key) }
+        return value
     }
 
     var allKeys: [K] {
         entries.compactMap { entry in
-            switch entry.key {
-            case .text(let s):
-                return K(stringValue: s)
-            case .uint, .negint:
-                // Integer keys outside Int's range are left out.
-                guard let iv = valueAsInt(entry.key) else { return nil }
-                return K(intValue: iv)
-            default:
-                return nil
-            }
+            if case .text(let name) = entry.key { return K(stringValue: name) }
+            // Integers that `Int` cannot hold are left out.
+            return integer(from: entry.key).flatMap { K(intValue: $0) }
         }
     }
 
-    func contains(_ key: K) -> Bool { entryValue(forKey: key) != nil }
-
-    func decodeNil(forKey key: K) -> Bool {
-        guard let v = entryValue(forKey: key) else { return true }
-        if case .null = v { return true }
-        return false
-    }
-
-    func decode(_ type: Bool.Type, forKey key: K) throws -> Bool {
-        let v = try requireValue(forKey: key)
-        switch v {
-        case .trueValue: return true
-        case .falseValue: return false
-        default: throw decoder.typeMismatch(Bool.self, found: v)
-        }
-    }
-
-    func decode(_ type: String.Type, forKey key: K) throws -> String {
-        let v = try requireValue(forKey: key)
-        if case .text(let s) = v { return s }
-        throw decoder.typeMismatch(String.self, found: v)
-    }
-
-    func decode(_ type: Double.Type, forKey key: K) throws -> Double {
-        let v = try requireValue(forKey: key)
-        guard let d = numberAsDouble(v) else { throw decoder.typeMismatch(Double.self, found: v) }
-        return d
-    }
-
-    func decode(_ type: Float.Type, forKey key: K) throws -> Float {
-        let v = try requireValue(forKey: key)
-        guard let d = numberAsDouble(v) else { throw decoder.typeMismatch(Float.self, found: v) }
-        return Float(d)
-    }
-
-    func decode(_ type: Int.Type, forKey key: K) throws -> Int {
-        let v = try requireValue(forKey: key)
-        guard let i = valueAsInt(v) else { throw decoder.typeMismatch(Int.self, found: v) }
-        return i
-    }
-
-    func decode(_ type: Int8.Type, forKey key: K) throws -> Int8 {
-        let v = try requireValue(forKey: key)
-        guard let i = valueAsInt(v), let r = Int8(exactly: i) else { throw decoder.typeMismatch(Int8.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: Int16.Type, forKey key: K) throws -> Int16 {
-        let v = try requireValue(forKey: key)
-        guard let i = valueAsInt(v), let r = Int16(exactly: i) else { throw decoder.typeMismatch(Int16.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: Int32.Type, forKey key: K) throws -> Int32 {
-        let v = try requireValue(forKey: key)
-        guard let i = valueAsInt(v), let r = Int32(exactly: i) else { throw decoder.typeMismatch(Int32.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: Int64.Type, forKey key: K) throws -> Int64 {
-        let v = try requireValue(forKey: key)
-        guard let i = valueAsInt(v), let r = Int64(exactly: i) else { throw decoder.typeMismatch(Int64.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: UInt.Type, forKey key: K) throws -> UInt {
-        let v = try requireValue(forKey: key)
-        guard let u = valueAsUInt(v), let r = UInt(exactly: u) else { throw decoder.typeMismatch(UInt.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: UInt8.Type, forKey key: K) throws -> UInt8 {
-        let v = try requireValue(forKey: key)
-        guard let u = valueAsUInt(v), let r = UInt8(exactly: u) else { throw decoder.typeMismatch(UInt8.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: UInt16.Type, forKey key: K) throws -> UInt16 {
-        let v = try requireValue(forKey: key)
-        guard let u = valueAsUInt(v), let r = UInt16(exactly: u) else { throw decoder.typeMismatch(UInt16.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: UInt32.Type, forKey key: K) throws -> UInt32 {
-        let v = try requireValue(forKey: key)
-        guard let u = valueAsUInt(v), let r = UInt32(exactly: u) else { throw decoder.typeMismatch(UInt32.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: UInt64.Type, forKey key: K) throws -> UInt64 {
-        let v = try requireValue(forKey: key)
-        guard let u = valueAsUInt(v) else { throw decoder.typeMismatch(UInt64.self, found: v) }
-        return u
-    }
-
-    func decode<T: Decodable>(_ type: T.Type, forKey key: K) throws -> T {
-        let v = try requireValue(forKey: key)
-        if type is Date.Type {
-            return try valueAsDate(v, strategy: decoder.dateStrategy) as! T
-        }
-        if type is Data.Type {
-            return try valueAsData(v) as! T
-        }
-        if type is Decimal.Type {
-            return try valueAsDecimal(v) as! T
-        }
-        let child = decoder.makeChild(value: v, path: decoder.codingPath + [key])
-        return try T(from: child)
-    }
+    func contains(_ key: K) -> Bool { entry(key) != nil }
+    func decodeNil(forKey key: K) -> Bool { entry(key).map(CBORDecoder.isNil) ?? true }
+    func decode(_ type: Bool.Type, forKey key: K) throws -> Bool { try decoder.bool(value(key), key) }
+    func decode(_ type: String.Type, forKey key: K) throws -> String { try decoder.string(value(key), key) }
+    func decode(_ type: Double.Type, forKey key: K) throws -> Double { try decoder.double(value(key), key) }
+    func decode(_ type: Float.Type, forKey key: K) throws -> Float { try decoder.float(value(key), key) }
+    func decode(_ type: Int.Type, forKey key: K) throws -> Int { try decoder.integer(value(key), key) }
+    func decode(_ type: Int8.Type, forKey key: K) throws -> Int8 { try decoder.integer(value(key), key) }
+    func decode(_ type: Int16.Type, forKey key: K) throws -> Int16 { try decoder.integer(value(key), key) }
+    func decode(_ type: Int32.Type, forKey key: K) throws -> Int32 { try decoder.integer(value(key), key) }
+    func decode(_ type: Int64.Type, forKey key: K) throws -> Int64 { try decoder.integer(value(key), key) }
+    func decode(_ type: UInt.Type, forKey key: K) throws -> UInt { try decoder.integer(value(key), key) }
+    func decode(_ type: UInt8.Type, forKey key: K) throws -> UInt8 { try decoder.integer(value(key), key) }
+    func decode(_ type: UInt16.Type, forKey key: K) throws -> UInt16 { try decoder.integer(value(key), key) }
+    func decode(_ type: UInt32.Type, forKey key: K) throws -> UInt32 { try decoder.integer(value(key), key) }
+    func decode(_ type: UInt64.Type, forKey key: K) throws -> UInt64 { try decoder.integer(value(key), key) }
+    func decode<T: Decodable>(_ type: T.Type, forKey key: K) throws -> T { try decoder.decode(type, value(key), key) }
 
     func nestedContainer<NestedKey: CodingKey>(keyedBy type: NestedKey.Type, forKey key: K) throws -> KeyedDecodingContainer<NestedKey> {
-        let v = try requireValue(forKey: key)
-        guard case .map(let e) = v else {
-            throw CBORCodableError(kind: .typeMismatch("map"), codingPath: decoder.pathStrings + [key.stringValue])
-        }
-        let child = decoder.makeChild(value: v, path: decoder.codingPath + [key])
-        return KeyedDecodingContainer(KeyedDecodingContainerImpl<NestedKey>(decoder: child, entries: e))
+        try decoder.child(value(key), key).container(keyedBy: type)
     }
 
     func nestedUnkeyedContainer(forKey key: K) throws -> UnkeyedDecodingContainer {
-        let v = try requireValue(forKey: key)
-        guard case .array(let items) = v else {
-            throw CBORCodableError(kind: .typeMismatch("array"), codingPath: decoder.pathStrings + [key.stringValue])
-        }
-        let child = decoder.makeChild(value: v, path: decoder.codingPath + [key])
-        return UnkeyedDecodingContainerImpl(decoder: child, items: items)
+        try decoder.child(value(key), key).unkeyedContainer()
     }
 
-    func superDecoder() throws -> Decoder {
-        let child = decoder.makeChild(value: decoder.value, path: decoder.codingPath)
-        return child
-    }
-
-    func superDecoder(forKey key: K) throws -> Decoder {
-        let v = try requireValue(forKey: key)
-        let child = decoder.makeChild(value: v, path: decoder.codingPath + [key])
-        return child
-    }
+    func superDecoder() throws -> Decoder { try decoder.child(value(SuperKey()), SuperKey()) }
+    func superDecoder(forKey key: K) throws -> Decoder { try decoder.child(value(key), key) }
 }

@@ -20,7 +20,7 @@ public struct CBORValueEncoder: Sendable {
     }
 
     private let mode: Mode
-    /// Maximum nesting depth of arrays, maps and tags. A deeper value makes
+    /// Maximum nesting depth of arrays, maps, and tags. A deeper value makes
     /// `encode` throw `CBOREncodingError(kind: .depthLimitExceeded)` instead
     /// of overflowing the stack.
     public let maxDepth: Int
@@ -61,11 +61,28 @@ public struct CBORValueEncoder: Sendable {
             }
         case .map(let entries):
             try checkDepth(depth)
-            let ordered = try orderedEntries(entries, depth: depth + 1)
-            try writeHead(major: 5, n: UInt64(ordered.count), into: &out)
-            for (key, val) in ordered {
-                try encodeValue(key, depth: depth + 1, into: &out)
-                try encodeValue(val, depth: depth + 1, into: &out)
+            try writeHead(major: 5, n: UInt64(entries.count), into: &out)
+            guard mode == .deterministic, entries.count > 1 else {
+                for entry in entries {
+                    try encodeValue(entry.key, depth: depth + 1, into: &out)
+                    try encodeValue(entry.value, depth: depth + 1, into: &out)
+                }
+                return
+            }
+            // Sort by the encoded bytes of the keys (RFC 8949 section 4.2.1),
+            // and write those bytes. Encoding a key a second time to write it
+            // would double the work with every map in a key of a map.
+            var keyed: [(key: [UInt8], value: Value)] = []
+            keyed.reserveCapacity(entries.count)
+            for entry in entries {
+                var key: [UInt8] = []
+                try encodeValue(entry.key, depth: depth + 1, into: &key)
+                keyed.append((key, entry.value))
+            }
+            keyed.sort { $0.key.lexicographicallyPrecedes($1.key) }
+            for entry in keyed {
+                out.append(contentsOf: entry.key)
+                try encodeValue(entry.value, depth: depth + 1, into: &out)
             }
         case .tag(let n, let content):
             try checkDepth(depth)
@@ -108,41 +125,10 @@ public struct CBORValueEncoder: Sendable {
         }
     }
 
-    // MARK: - Map key ordering
-
-    /// Return the map entries in the order the encoder writes them.
-    /// `.preferred` keeps insertion order; `.deterministic` sorts by the
-    /// encoded bytes of each key (RFC 8949 §4.2.1).
-    private func orderedEntries(_ entries: [(key: Value, value: Value)],
-                                depth: Int) throws -> [(key: Value, value: Value)] {
-        guard mode == .deterministic else { return entries }
-        // Encode each key once, then sort on the cached bytes.
-        var keyed: [(bytes: [UInt8], entry: (key: Value, value: Value))] = []
-        keyed.reserveCapacity(entries.count)
-        for entry in entries {
-            var bytes: [UInt8] = []
-            try encodeValue(entry.key, depth: depth, into: &bytes)
-            keyed.append((bytes, entry))
-        }
-        keyed.sort { lexicographicallyLess($0.bytes, $1.bytes) }
-        return keyed.map { $0.entry }
-    }
-
     private func checkDepth(_ depth: Int) throws {
         guard depth < maxDepth else {
             throw CBOREncodingError(kind: .depthLimitExceeded)
         }
-    }
-
-    /// Lexicographic byte comparison (RFC 8949 §4.2.1 sorts map keys by their
-    /// encoded bytes). Swift's `[UInt8]` is not `Comparable`, so compare
-    /// manually: shorter prefix sorts first.
-    private func lexicographicallyLess(_ a: [UInt8], _ b: [UInt8]) -> Bool {
-        let n = min(a.count, b.count)
-        for i in 0..<n where a[i] != b[i] {
-            return a[i] < b[i]
-        }
-        return a.count < b.count
     }
 
     // MARK: - Head and length encoding

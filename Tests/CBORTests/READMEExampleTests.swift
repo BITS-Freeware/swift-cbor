@@ -18,9 +18,9 @@ final class READMEExampleTests: XCTestCase {
             (key: .text("age"), value: .uint(30)),
             (key: .text("name"), value: .text("alice")),
         ])
-        // Map equality compares entries in order (CBOR maps are ordered).
+        // The order of the entries does not count (RFC 8949 section 5.6.1).
         XCTAssertEqual(a, sameOrder)
-        XCTAssertNotEqual(a, differentOrder)
+        XCTAssertEqual(a, differentOrder)
     }
 
     func testEncodeDeterministic() throws {

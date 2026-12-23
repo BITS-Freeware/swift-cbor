@@ -15,13 +15,14 @@ public enum Tags {
     public static let bignumNegative: UInt64 = 3
     public static let decimalFraction: UInt64 = 4
     public static let bigfloat: UInt64 = 5
-    public static let expectedBytes: UInt64 = 21
-    public static let expectedText: UInt64 = 22
-    public static let expectedArray: UInt64 = 23
+    public static let expectedBase64URL: UInt64 = 21
+    public static let expectedBase64: UInt64 = 22
+    public static let expectedBase16: UInt64 = 23
     public static let encodedCBOR: UInt64 = 24
     public static let uri: UInt64 = 32
     public static let base64url: UInt64 = 33
     public static let base64: UInt64 = 34
+    public static let mimeMessage: UInt64 = 36
     public static let selfDescribed: UInt64 = 55799
 
     // MARK: - Tag 0: date/time string (RFC 3339)
@@ -47,8 +48,8 @@ public enum Tags {
     public static func bignumPositive(_ magnitude: [UInt8]) -> Value {
         .tag(bignumPositive, .bytes(magnitude))
     }
-    /// A negative bignum: the content is a big-endian byte string giving the
-    /// magnitude of the value's absolute value (the value is -(2^k - m)).
+    /// A negative bignum: the content is `n` as a big-endian byte string, where
+    /// the value is `-1 - n`, as for a plain negative integer.
     public static func bignumNegative(_ magnitude: [UInt8]) -> Value {
         .tag(bignumNegative, .bytes(magnitude))
     }
@@ -63,15 +64,16 @@ public enum Tags {
 
     // MARK: - Tags 4, 5: decimal fraction and bigfloat
 
-    /// Tag 4: a decimal fraction. Content is `[numerator, exponent]` where the
-    /// value is `numerator * 10^exponent`.
+    /// Tag 4: a decimal fraction. The value is `numerator * 10^exponent`, and
+    /// the content is `[exponent, numerator]`. The numerator is an integer or
+    /// a bignum.
     public static func decimalFraction(_ numerator: Value, _ exponent: Int) -> Value {
-        .tag(decimalFraction, .array([numerator, intAsValue(exponent)]))
+        .tag(decimalFraction, .array([integerValue(exponent), numerator]))
     }
-    /// Tag 5: a bigfloat. Content is `[mantissa, exponent]` where the value is
-    /// `mantissa * 2^exponent`.
+    /// Tag 5: a bigfloat. The value is `mantissa * 2^exponent`, and the content
+    /// is `[exponent, mantissa]`. The mantissa is an integer or a bignum.
     public static func bigfloat(_ mantissa: Value, _ exponent: Int) -> Value {
-        .tag(bigfloat, .array([mantissa, intAsValue(exponent)]))
+        .tag(bigfloat, .array([integerValue(exponent), mantissa]))
     }
     public static func decimalFraction(from v: Value) -> (numerator: Value, exponent: Int)? {
         pair(from: v, tag: decimalFraction)
@@ -80,23 +82,20 @@ public enum Tags {
         pair(from: v, tag: bigfloat)
     }
 
-    // MARK: - Tags 21, 22, 23: expected encodings
+    // MARK: - Tags 21, 22, 23: expected later encoding
 
-    public static func expectedBytes(_ b: [UInt8]) -> Value { .tag(expectedBytes, .bytes(b)) }
-    public static func expectedText(_ s: String) -> Value { .tag(expectedText, .text(s)) }
-    public static func expectedArray(_ a: [Value]) -> Value { .tag(expectedArray, .array(a)) }
-    public static func expectedBytes(from v: Value) -> [UInt8]? {
-        guard case .tag(let n, .bytes(let b)) = v, n == expectedBytes else { return nil }
-        return b
-    }
-    public static func expectedText(from v: Value) -> String? {
-        guard case .tag(let n, .text(let s)) = v, n == expectedText else { return nil }
-        return s
-    }
-    public static func expectedArray(from v: Value) -> [Value]? {
-        guard case .tag(let n, .array(let a)) = v, n == expectedArray else { return nil }
-        return a
-    }
+    /// Asks a converter to JSON to write the byte strings in `content` in
+    /// base64url (RFC 8949 section 3.4.5.2). The content is any item; byte
+    /// strings at any depth in it are meant.
+    public static func expectedBase64URL(_ content: Value) -> Value { .tag(expectedBase64URL, content) }
+    /// Like `expectedBase64URL(_:)`, for base64.
+    public static func expectedBase64(_ content: Value) -> Value { .tag(expectedBase64, content) }
+    /// Like `expectedBase64URL(_:)`, for base16 (hexadecimal digits).
+    public static func expectedBase16(_ content: Value) -> Value { .tag(expectedBase16, content) }
+
+    public static func expectedBase64URL(from v: Value) -> Value? { content(of: v, tag: expectedBase64URL) }
+    public static func expectedBase64(from v: Value) -> Value? { content(of: v, tag: expectedBase64) }
+    public static func expectedBase16(from v: Value) -> Value? { content(of: v, tag: expectedBase16) }
 
     // MARK: - Tag 24: encoded CBOR
 
@@ -117,7 +116,7 @@ public enum Tags {
     }
     public static func encodedCBOR(from v: Value) -> Value? {
         guard case .tag(let n, .bytes(let b)) = v, n == encodedCBOR else { return nil }
-        return (try? CBORValueDecoder().decode(b))?.value
+        return try? CBORValueDecoder().decodeOnly(b)
     }
 
     // MARK: - Tag 32: URI
@@ -141,20 +140,69 @@ public enum Tags {
         return s
     }
 
+    // MARK: - Tag 36: MIME message, with its headers
+
+    public static func mimeMessage(_ s: String) -> Value { .tag(mimeMessage, .text(s)) }
+    public static func mimeMessage(from v: Value) -> String? {
+        guard case .tag(let n, .text(let s)) = v, n == mimeMessage else { return nil }
+        return s
+    }
+
     // MARK: - Tag 55799: self-described CBOR prefix
 
     public static func selfDescribed(_ v: Value) -> Value { .tag(selfDescribed, v) }
     public static func selfDescribed(from v: Value) -> Value? {
-        guard case .tag(let n, let c) = v, n == selfDescribed else { return nil }
-        return c
+        content(of: v, tag: selfDescribed)
     }
 
     // MARK: - Private helpers
 
-    /// Unwrap a tag whose content is a two-element array `[a, int]`.
+    private static func content(of v: Value, tag: UInt64) -> Value? {
+        guard case .tag(let n, let content) = v, n == tag else { return nil }
+        return content
+    }
+
+    /// Unwrap a tag whose content is an exponent and a mantissa, as `(mantissa, exponent)`.
     private static func pair(from v: Value, tag: UInt64) -> (Value, Int)? {
         guard case .tag(let n, .array(let a)) = v, n == tag, a.count == 2 else { return nil }
-        guard let exp = valueAsInt(a[1]) else { return nil }
-        return (a[0], exp)
+        guard let exponent: Int = integer(from: a[0]) else { return nil }
+        switch a[1] {
+        case .uint, .negint, .tag(bignumPositive, .bytes), .tag(bignumNegative, .bytes): return (a[1], exponent)
+        default: return nil
+        }
+    }
+}
+
+extension Tags {
+    // These took tags 21 to 23 for the types of their content. The tags say
+    // how byte strings are written in JSON, whatever the content is.
+    @available(*, deprecated, renamed: "expectedBase64URL")
+    public static var expectedBytes: UInt64 { 21 }
+    @available(*, deprecated, renamed: "expectedBase64")
+    public static var expectedText: UInt64 { 22 }
+    @available(*, deprecated, renamed: "expectedBase16")
+    public static var expectedArray: UInt64 { 23 }
+
+    @available(*, deprecated, message: "Use expectedBase64URL(_:), which takes any value.")
+    public static func expectedBytes(_ b: [UInt8]) -> Value { .tag(21, .bytes(b)) }
+    @available(*, deprecated, message: "Tag 22 asks for base64. Use expectedBase64(_:), which takes any value.")
+    public static func expectedText(_ s: String) -> Value { .tag(22, .text(s)) }
+    @available(*, deprecated, message: "Tag 23 asks for base16. Use expectedBase16(_:), which takes any value.")
+    public static func expectedArray(_ a: [Value]) -> Value { .tag(23, .array(a)) }
+
+    @available(*, deprecated, message: "Use expectedBase64URL(from:).")
+    public static func expectedBytes(from v: Value) -> [UInt8]? {
+        guard case .tag(21, .bytes(let b)) = v else { return nil }
+        return b
+    }
+    @available(*, deprecated, message: "Use expectedBase64(from:).")
+    public static func expectedText(from v: Value) -> String? {
+        guard case .tag(22, .text(let s)) = v else { return nil }
+        return s
+    }
+    @available(*, deprecated, message: "Use expectedBase16(from:).")
+    public static func expectedArray(from v: Value) -> [Value]? {
+        guard case .tag(23, .array(let a)) = v else { return nil }
+        return a
     }
 }

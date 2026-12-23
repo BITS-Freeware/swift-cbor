@@ -1,174 +1,59 @@
 import Foundation
 
-final class UnkeyedDecodingContainerImpl: UnkeyedDecodingContainer {
+struct UnkeyedDecodingContainerImpl: UnkeyedDecodingContainer {
     let decoder: CBORDecoder
     let items: [Value]
-    private var index = 0
-    private var lastIndex = 0
+    private(set) var currentIndex = 0
 
     var codingPath: [CodingKey] { decoder.codingPath }
-    var userInfo: [CodingUserInfoKey: Any] { decoder.userInfo }
     var count: Int? { items.count }
-    var currentIndex: Int { index }
-    var isAtEnd: Bool { index >= items.count }
+    var isAtEnd: Bool { currentIndex >= items.count }
 
     init(decoder: CBORDecoder, items: [Value]) {
         self.decoder = decoder
         self.items = items
     }
 
-    private func requireValue() throws -> Value {
-        guard index < items.count else {
-            throw CBORCodableError(kind: .valueNotFound, codingPath: decoder.pathStrings + [String(index)])
-        }
-        lastIndex = index
-        index += 1
-        return items[lastIndex]
+    /// Reads the current item with `body`, and moves on only if that works.
+    private mutating func next<T>(_ body: (CBORDecoder, Value, CodingKey) throws -> T) throws -> T {
+        let key = IndexKey(currentIndex)
+        guard !isAtEnd else { throw decoder.error(.valueNotFound, key) }
+        let result = try body(decoder, items[currentIndex], key)
+        currentIndex += 1
+        return result
     }
 
-    private func childPath() -> [CodingKey] {
-        decoder.codingPath + [_IntKey(index: lastIndex)]
+    /// Moves on only if the current item is nil, as the protocol asks.
+    mutating func decodeNil() throws -> Bool {
+        guard !isAtEnd else { throw decoder.error(.valueNotFound, IndexKey(currentIndex)) }
+        guard CBORDecoder.isNil(items[currentIndex]) else { return false }
+        currentIndex += 1
+        return true
     }
 
-    func decodeNil() throws -> Bool {
-        let v = try requireValue()
-        if case .null = v { return true }
-        return false
+    mutating func decode(_ type: Bool.Type) throws -> Bool { try next { try $0.bool($1, $2) } }
+    mutating func decode(_ type: String.Type) throws -> String { try next { try $0.string($1, $2) } }
+    mutating func decode(_ type: Double.Type) throws -> Double { try next { try $0.double($1, $2) } }
+    mutating func decode(_ type: Float.Type) throws -> Float { try next { try $0.float($1, $2) } }
+    mutating func decode(_ type: Int.Type) throws -> Int { try next { try $0.integer($1, $2) } }
+    mutating func decode(_ type: Int8.Type) throws -> Int8 { try next { try $0.integer($1, $2) } }
+    mutating func decode(_ type: Int16.Type) throws -> Int16 { try next { try $0.integer($1, $2) } }
+    mutating func decode(_ type: Int32.Type) throws -> Int32 { try next { try $0.integer($1, $2) } }
+    mutating func decode(_ type: Int64.Type) throws -> Int64 { try next { try $0.integer($1, $2) } }
+    mutating func decode(_ type: UInt.Type) throws -> UInt { try next { try $0.integer($1, $2) } }
+    mutating func decode(_ type: UInt8.Type) throws -> UInt8 { try next { try $0.integer($1, $2) } }
+    mutating func decode(_ type: UInt16.Type) throws -> UInt16 { try next { try $0.integer($1, $2) } }
+    mutating func decode(_ type: UInt32.Type) throws -> UInt32 { try next { try $0.integer($1, $2) } }
+    mutating func decode(_ type: UInt64.Type) throws -> UInt64 { try next { try $0.integer($1, $2) } }
+    mutating func decode<T: Decodable>(_ type: T.Type) throws -> T { try next { try $0.decode(type, $1, $2) } }
+
+    mutating func nestedContainer<NestedKey: CodingKey>(keyedBy type: NestedKey.Type) throws -> KeyedDecodingContainer<NestedKey> {
+        try next { try $0.child($1, $2).container(keyedBy: type) }
     }
 
-    func decode(_ type: Bool.Type) throws -> Bool {
-        let v = try requireValue()
-        switch v {
-        case .trueValue: return true
-        case .falseValue: return false
-        default: throw decoder.typeMismatch(Bool.self, found: v)
-        }
+    mutating func nestedUnkeyedContainer() throws -> UnkeyedDecodingContainer {
+        try next { try $0.child($1, $2).unkeyedContainer() }
     }
 
-    func decode(_ type: String.Type) throws -> String {
-        let v = try requireValue()
-        if case .text(let s) = v { return s }
-        throw decoder.typeMismatch(String.self, found: v)
-    }
-
-    func decode(_ type: Double.Type) throws -> Double {
-        let v = try requireValue()
-        guard let d = numberAsDouble(v) else { throw decoder.typeMismatch(Double.self, found: v) }
-        return d
-    }
-
-    func decode(_ type: Float.Type) throws -> Float {
-        let v = try requireValue()
-        guard let d = numberAsDouble(v) else { throw decoder.typeMismatch(Float.self, found: v) }
-        return Float(d)
-    }
-
-    func decode(_ type: Int.Type) throws -> Int {
-        let v = try requireValue()
-        guard let i = valueAsInt(v) else { throw decoder.typeMismatch(Int.self, found: v) }
-        return i
-    }
-
-    func decode(_ type: Int8.Type) throws -> Int8 {
-        let v = try requireValue()
-        guard let i = valueAsInt(v), let r = Int8(exactly: i) else { throw decoder.typeMismatch(Int8.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: Int16.Type) throws -> Int16 {
-        let v = try requireValue()
-        guard let i = valueAsInt(v), let r = Int16(exactly: i) else { throw decoder.typeMismatch(Int16.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: Int32.Type) throws -> Int32 {
-        let v = try requireValue()
-        guard let i = valueAsInt(v), let r = Int32(exactly: i) else { throw decoder.typeMismatch(Int32.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: Int64.Type) throws -> Int64 {
-        let v = try requireValue()
-        guard let i = valueAsInt(v), let r = Int64(exactly: i) else { throw decoder.typeMismatch(Int64.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: UInt.Type) throws -> UInt {
-        let v = try requireValue()
-        guard let u = valueAsUInt(v), let r = UInt(exactly: u) else { throw decoder.typeMismatch(UInt.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: UInt8.Type) throws -> UInt8 {
-        let v = try requireValue()
-        guard let u = valueAsUInt(v), let r = UInt8(exactly: u) else { throw decoder.typeMismatch(UInt8.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: UInt16.Type) throws -> UInt16 {
-        let v = try requireValue()
-        guard let u = valueAsUInt(v), let r = UInt16(exactly: u) else { throw decoder.typeMismatch(UInt16.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: UInt32.Type) throws -> UInt32 {
-        let v = try requireValue()
-        guard let u = valueAsUInt(v), let r = UInt32(exactly: u) else { throw decoder.typeMismatch(UInt32.self, found: v) }
-        return r
-    }
-
-    func decode(_ type: UInt64.Type) throws -> UInt64 {
-        let v = try requireValue()
-        guard let u = valueAsUInt(v) else { throw decoder.typeMismatch(UInt64.self, found: v) }
-        return u
-    }
-
-    func decode<T: Decodable>(_ type: T.Type) throws -> T {
-        let v = try requireValue()
-        if type is Date.Type {
-            return try valueAsDate(v, strategy: decoder.dateStrategy) as! T
-        }
-        if type is Data.Type {
-            return try valueAsData(v) as! T
-        }
-        if type is Decimal.Type {
-            return try valueAsDecimal(v) as! T
-        }
-        let child = decoder.makeChild(value: v, path: childPath())
-        return try T(from: child)
-    }
-
-    func nestedContainer<NestedKey: CodingKey>(keyedBy type: NestedKey.Type) throws -> KeyedDecodingContainer<NestedKey> {
-        let v = try requireValue()
-        guard case .map(let e) = v else {
-            throw CBORCodableError(kind: .typeMismatch("map"), codingPath: decoder.pathStrings)
-        }
-        let child = decoder.makeChild(value: v, path: childPath())
-        return KeyedDecodingContainer(KeyedDecodingContainerImpl<NestedKey>(decoder: child, entries: e))
-    }
-
-    func nestedUnkeyedContainer() throws -> UnkeyedDecodingContainer {
-        let v = try requireValue()
-        guard case .array(let items) = v else {
-            throw CBORCodableError(kind: .typeMismatch("array"), codingPath: decoder.pathStrings)
-        }
-        let child = decoder.makeChild(value: v, path: childPath())
-        return UnkeyedDecodingContainerImpl(decoder: child, items: items)
-    }
-
-    func superDecoder() throws -> Decoder {
-        let v = try requireValue()
-        let child = decoder.makeChild(value: v, path: childPath())
-        return child
-    }
-}
-
-/// A `CodingKey` for array indices.
-struct _IntKey: CodingKey {
-    let key: Int
-    init(index: Int) { self.key = index }
-    init(stringValue: String) { self.key = Int(stringValue) ?? 0 }
-    init?(intValue: Int) { self.key = intValue }
-    var stringValue: String { String(key) }
-    var intValue: Int? { key }
+    mutating func superDecoder() throws -> Decoder { try next { $0.child($1, $2) } }
 }

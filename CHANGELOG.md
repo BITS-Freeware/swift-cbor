@@ -6,7 +6,51 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+**Data written by 0.1.0 may read back differently.** 0.1.0 wrote decimal
+fractions (`Decimal`, `Tags.decimalFraction`) and bigfloats with the exponent
+and the mantissa in the wrong order. No other CBOR reader understood them, and
+this version, which follows RFC 8949, reads them with the two swapped. Write
+such data again, or swap the two elements of tags 4 and 5 when reading it.
+
 ### Fixed
+
+- Decimal fractions (tag 4) and bigfloats (tag 5) are `[exponent, mantissa]`, as
+  RFC 8949 section 3.4.4 defines them. They were written and read as
+  `[mantissa, exponent]`.
+- `CBORDecoder` reads every RFC 3339 date in tag 0: any number of fractional
+  digits or none, and any offset. It only read dates with exactly three
+  fractional digits and `Z`, and so refused the example in the RFC. Dates before
+  1582 are written in the Gregorian calendar, dates keep fractions of a
+  millisecond, and one outside the years 0 to 9999 is an error.
+- A `Date` or `Decimal` that is itself the encoded value uses the strategies of
+  the encoder. It was written as `Codable` does for JSON, and the decoder then
+  refused it.
+- `Decimal` values of every size round-trip; those of more than 64 bits were
+  refused, and very small or large ones too. Plain integers and bignums are
+  read as `Decimal`.
+- Classes whose super class uses `superEncoder()` round-trip: it was written
+  under the key `""` and not read from there. It now has the key `"super"`.
+- `decodeNil()` and `decodeIfPresent` in an array skipped a value that was not
+  nil. A decode that throws no longer moves on either.
+- Deterministic encoding takes linear time for maps in keys of maps. It doubled
+  with every level, so that a message of 100 bytes could keep it busy for ever.
+- With `.byIntegerCodingKeys`, dictionary keys such as `"007"` stay text (`"7"`
+  and `"007"` became one key). Integer keys of a dictionary are found whether
+  the data has them as integers or as text.
+- A key that is encoded twice is written once, with its last value.
+- Tags 21, 22, and 23 say that byte strings become base64url, base64, and base16
+  in JSON. `Tags.expectedBytes`, `expectedText`, and `expectedArray` took them for
+  types of content; use `expectedBase64URL`, `expectedBase64`, and
+  `expectedBase16` instead.
+- Text is compared byte by byte, and maps are equal in any order of their
+  entries (RFC 8949 section 5.6.1). `.simple(20)` to `.simple(23)` equal
+  `.falseValue`, `.trueValue`, `.null`, and `.undefined`.
+- `Diagnostic.write` writes negative zero as `-0.0`. `Diagnostic.read` reads
+  integers of any size (as bignums), `b64''`, `b32''`, and `h32''`, and skips
+  encoding indicators such as `_1`. It refuses `1.`, `01`, and `1e999`.
+- `codingPath` in errors names the value that is wrong, also in arrays and
+  nested containers.
+- Offsets in errors of `CBORStreamDecoder` count from the first byte fed.
 
 - `Tags.encodedCBOR(_:)` no longer writes an empty byte string (`24(h'')`) when the value cannot be encoded; the result then fails to encode with the original error. New `Tags.encodedCBORChecked(_:)` throws it directly.
 - Nested tags now count against `maxDepth`; 200,000 stacked tag headers used to
@@ -47,12 +91,23 @@ adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `CBOREncoder(mode: .deterministic)`: the same bytes for equal values, also for
+  dictionaries.
+- `CBORValueDecoder.Limits.rejectsDuplicateKeys`.
+- `Tags.mimeMessage` (tag 36).
+- `CBORDecoder` skips tag 55799 (self-described CBOR) and reads `undefined` as
+  nil.
 - `CBORDecoder(limits:)`; `CBORValueEncoder(maxDepth:)`; `CBOREncodingError`
   (kinds `depthLimitExceeded` and `reservedSimpleValue`).
 - `Sendable` on the error types, strategy enums and `CBORValueEncoder`.
 
 ### Changed
 
+- `CBORDecoder` refuses bytes after the item, which it ignored, with an error of
+  the kind `trailingBytes`. Use `CBORStreamDecoder` for items in a row.
+- `CBORDecodingError.Kind` has the new cases `duplicateKey` and `trailingBytes`.
+- `CBORStreamDecoder` refuses a string that is declared to be longer than
+  `maxInputBytes` at once, and not when that many bytes have arrived.
 - `Diagnostic.DiagnosticError` gained a case, `depthLimitExceeded`; exhaustive
   switches over it need updating.
 - Tags now consume nesting depth, so input with more than `maxDepth` (100)
