@@ -17,7 +17,7 @@ struct SeededRNG {
     mutating func chance(_ percent: Int) -> Bool { below(100) < percent }
 }
 
-/// Random `Value`s that cover the whole data model, weighted toward edges:
+/// Random `CBORValue`s that cover the whole data model, weighted toward edges:
 /// integer width boundaries, NaN payloads, odd Unicode and nesting.
 enum RandomValues {
     static let edgeIntegers: [UInt64] = [
@@ -45,7 +45,7 @@ enum RandomValues {
         return String(s)
     }
 
-    static func float(_ rng: inout SeededRNG) -> Value {
+    static func float(_ rng: inout SeededRNG) -> CBORValue {
         switch rng.below(6) {
         case 0: return .half(Float16(bitPattern: UInt16(truncatingIfNeeded: rng.next())))
         case 1: return .single(Float32(bitPattern: UInt32(truncatingIfNeeded: rng.next())))
@@ -59,7 +59,7 @@ enum RandomValues {
         }
     }
 
-    static func value(_ rng: inout SeededRNG, depth: Int = 0, maxDepth: Int = 4) -> Value {
+    static func value(_ rng: inout SeededRNG, depth: Int = 0, maxDepth: Int = 4) -> CBORValue {
         let leafOnly = depth >= maxDepth
         switch rng.below(leafOnly ? 9 : 12) {
         case 0: return .uint(integer(&rng))
@@ -77,7 +77,7 @@ enum RandomValues {
             // Keys are kept unique by their encoding, as RFC 8949 section
             // 5.6 requires of a valid map.
             var seen = Set<[UInt8]>()
-            var entries: [(key: Value, value: Value)] = []
+            var entries: [(key: CBORValue, value: CBORValue)] = []
             for _ in 0..<rng.below(5) {
                 let key = value(&rng, depth: depth + 1, maxDepth: maxDepth)
                 guard let k = try? CBORValueEncoder().encode(key), seen.insert(k).inserted else { continue }
@@ -92,7 +92,7 @@ enum RandomValues {
     /// Whether `v` holds a NaN other than the default quiet NaN (any sign).
     /// Diagnostic notation writes every NaN as `NaN`, so those cannot
     /// round-trip through it.
-    static func hasPayloadNaN(_ v: Value) -> Bool {
+    static func hasPayloadNaN(_ v: CBORValue) -> Bool {
         switch v {
         case .half(let h): return h.isNaN && h.bitPattern & 0x7FFF != 0x7E00
         case .single(let f): return f.isNaN && f.bitPattern & 0x7FFF_FFFF != 0x7FC0_0000
@@ -104,9 +104,9 @@ enum RandomValues {
         }
     }
 
-    /// Equality that also compares text strings byte for byte (`Value`'s
+    /// Equality that also compares text strings byte for byte (`CBORValue`'s
     /// `==` follows `String`, which treats canonically equivalent text as equal).
-    static func sameBytes(_ a: Value, _ b: Value) -> Bool {
+    static func sameBytes(_ a: CBORValue, _ b: CBORValue) -> Bool {
         switch (a, b) {
         case (.text(let x), .text(let y)): return Array(x.utf8) == Array(y.utf8)
         case (.array(let x), .array(let y)):

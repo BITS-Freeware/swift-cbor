@@ -2,20 +2,20 @@ import Foundation
 
 struct UnkeyedDecodingContainerImpl: UnkeyedDecodingContainer {
     let decoder: CBORDecoder
-    let items: [Value]
+    let items: [CBORValue]
     private(set) var currentIndex = 0
 
     var codingPath: [CodingKey] { decoder.codingPath }
     var count: Int? { items.count }
     var isAtEnd: Bool { currentIndex >= items.count }
 
-    init(decoder: CBORDecoder, items: [Value]) {
+    init(decoder: CBORDecoder, items: [CBORValue]) {
         self.decoder = decoder
         self.items = items
     }
 
     /// Reads the current item with `body`, and moves on only if that works.
-    private mutating func next<T>(_ body: (CBORDecoder, Value, CodingKey) throws -> T) throws -> T {
+    private mutating func next<T>(_ body: (CBORDecoder, CBORValue, CodingKey) throws -> T) throws -> T {
         let key = IndexKey(currentIndex)
         guard !isAtEnd else { throw decoder.error(.valueNotFound, key) }
         let result = try body(decoder, items[currentIndex], key)

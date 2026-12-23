@@ -2,7 +2,7 @@
 
 extension DiagnosticParser {
     /// Parse a value starting with `-`: `-Infinity`, or a negative number.
-    mutating func parseNegative() throws -> Value {
+    mutating func parseNegative() throws -> CBORValue {
         try expect("-")
         guard peek() == "I" else { return try parseNumber(isNegative: true) }
         let start = pos
@@ -11,7 +11,7 @@ extension DiagnosticParser {
     }
 
     /// Parse a value starting with a digit: a number, or a tag `N(...)`.
-    mutating func parseNumberOrTag() throws -> Value {
+    mutating func parseNumberOrTag() throws -> CBORValue {
         let start = pos
         while let c = peek(), c.isASCIIDigit { pos += 1 }
         skipEncodingIndicator()
@@ -36,7 +36,7 @@ extension DiagnosticParser {
 
     /// Parse a number as JSON writes it, without its sign. An integer that
     /// takes more than 64 bits is a bignum.
-    private mutating func parseNumber(isNegative: Bool) throws -> Value {
+    private mutating func parseNumber(isNegative: Bool) throws -> CBORValue {
         let start = pos
         let whole = skipDigits()
         guard whole > 0, whole == 1 || chars[start] != "0" else { throw DiagnosticError.badNumber(start) }
@@ -66,10 +66,10 @@ extension DiagnosticParser {
         // The time this takes grows with the square of the digits.
         guard whole <= 10_000 else { throw DiagnosticError.badNumber(start) }
         let magnitude = Magnitude.bytes(ofDigits: Array(text.utf8))
-        guard isNegative else { return Tags.bignumPositive(magnitude) }
+        guard isNegative else { return CBORTags.bignumPositive(magnitude) }
         let argument = Array(Magnitude.adding(-1, to: magnitude).drop { $0 == 0 })
         // -2^64 is the last integer that takes no bignum.
-        return argument.count <= 8 ? .negint(UInt64.max) : Tags.bignumNegative(argument)
+        return argument.count <= 8 ? .negint(UInt64.max) : CBORTags.bignumNegative(argument)
     }
 
     /// Parse a run of decimal digits as a UInt64.
@@ -85,7 +85,7 @@ extension DiagnosticParser {
 
     /// A byte string: `h'...'`, `b64'...'` (either alphabet), `b32'...'`,
     /// `h32'...'`, or `''`, which is only used for an empty one.
-    mutating func parseBytes() throws -> Value {
+    mutating func parseBytes() throws -> CBORValue {
         let start = pos
         while let c = peek(), c.isASCIILetter || c.isASCIIDigit { pos += 1 }
         let prefix = String(String.UnicodeScalarView(chars[start..<pos]))

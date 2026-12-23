@@ -20,7 +20,7 @@ enum JSONValue {
 
     /// The CBOR value this JSON value denotes, or nil if it cannot be
     /// represented in the CBOR data model.
-    var cborValue: CBOR.Value? {
+    var cborValue: CBORValue? {
         switch self {
         case .int(let i) where i >= 0:
             return .uint(UInt64(i))
@@ -42,14 +42,14 @@ enum JSONValue {
         case .string(let s):
             return .text(s)
         case .array(let a):
-            var out: [CBOR.Value] = []
+            var out: [CBORValue] = []
             for v in a {
                 guard let c = v.cborValue else { return nil }
                 out.append(c)
             }
             return .array(out)
         case .map(let m):
-            var out: [(key: CBOR.Value, value: CBOR.Value)] = []
+            var out: [(key: CBORValue, value: CBORValue)] = []
             for e in m {
                 guard let k = e.key.cborValue, let v = e.value.cborValue else { return nil }
                 out.append((key: k, value: v))

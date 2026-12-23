@@ -1,7 +1,7 @@
 // Equality and hashing as RFC 8949 section 5.6.1 defines them.
 
-extension Value: Equatable {
-    public static func == (lhs: Value, rhs: Value) -> Bool {
+extension CBORValue: Equatable {
+    public static func == (lhs: CBORValue, rhs: CBORValue) -> Bool {
         switch compare(lhs, rhs) {
         case .equal: return true
         case .different: return false
@@ -20,7 +20,7 @@ extension Value: Equatable {
 
     /// Compares position by position; `reordered` if only maps of the same
     /// size stand in the way of an answer.
-    private static func compare(_ lhs: Value, _ rhs: Value) -> Comparison {
+    private static func compare(_ lhs: CBORValue, _ rhs: CBORValue) -> Comparison {
         switch (lhs, rhs) {
         case (.uint(let a), .uint(let b)): return a == b ? .equal : .different
         case (.negint(let a), .negint(let b)): return a == b ? .equal : .different
@@ -117,7 +117,7 @@ extension Value: Equatable {
     }
 }
 
-extension Value: Hashable {
+extension CBORValue: Hashable {
     public func hash(into hasher: inout Hasher) {
         switch self {
         case .uint(let value): hasher.combine(0); hasher.combine(value)

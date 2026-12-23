@@ -1,14 +1,14 @@
 import Foundation
 
 /// RFC 8949 section 8 diagnostic notation: a human-readable text form of a
-/// `Value`.
+/// `CBORValue`.
 ///
 /// The writer produces the canonical form (the same form the RFC's test
 /// vectors use in their `diagnostic` field). The reader parses that form
-/// back to a `Value`.
+/// back to a `CBORValue`.
 ///
 /// One documented exception: the writer always emits definite-length
-/// containers, because the `Value` data model normalizes indefinite-length
+/// containers, because the `CBORValue` data model normalizes indefinite-length
 /// items to definite length (RFC 8949 section 3 treats them as the same
 /// data-model value). The reader still accepts the indefinite-length form
 /// (the `_` marker), so a diagnostic such as `(_ h'0102', h'030405')`
@@ -17,21 +17,21 @@ import Foundation
 ///
 /// The writer shows a bignum as the tagged byte string it is,
 /// `2(h'010000000000000000')`. The reader also takes the plain number.
-public enum Diagnostic {
+public enum CBORDiagnostic {
     // MARK: - Writer
 
-    /// Render a `Value` in diagnostic notation.
+    /// Render a `CBORValue` in diagnostic notation.
     ///
     /// Nesting deeper than `maxDepth` (default 256) is rendered as `...`
     /// so that a hostile, deeply nested value cannot overflow the stack.
     /// Use `writeChecked(_:maxDepth:)` to get an error instead.
-    public static func write(_ value: Value, maxDepth: Int = 256) -> String {
+    public static func write(_ value: CBORValue, maxDepth: Int = 256) -> String {
         write(value, depth: 0, maxDepth: maxDepth, truncate: true) ?? "..."
     }
 
-    /// Render a `Value` in diagnostic notation, throwing
+    /// Render a `CBORValue` in diagnostic notation, throwing
     /// `DiagnosticError.depthLimitExceeded` if it nests deeper than `maxDepth`.
-    public static func writeChecked(_ value: Value, maxDepth: Int = 256) throws -> String {
+    public static func writeChecked(_ value: CBORValue, maxDepth: Int = 256) throws -> String {
         guard let s = write(value, depth: 0, maxDepth: maxDepth, truncate: false) else {
             throw DiagnosticError.depthLimitExceeded(maxDepth)
         }
@@ -39,8 +39,8 @@ public enum Diagnostic {
     }
 
     /// Returns nil when the depth limit is hit and `truncate` is false.
-    private static func write(_ value: Value, depth: Int, maxDepth: Int, truncate: Bool) -> String? {
-        func child(_ v: Value) -> String? {
+    private static func write(_ value: CBORValue, depth: Int, maxDepth: Int, truncate: Bool) -> String? {
+        func child(_ v: CBORValue) -> String? {
             if depth + 1 > maxDepth { return truncate ? "..." : nil }
             return write(v, depth: depth + 1, maxDepth: maxDepth, truncate: truncate)
         }
@@ -139,13 +139,13 @@ public enum Diagnostic {
 
     // MARK: - Reader
 
-    /// Parse a diagnostic string into a `Value`.
+    /// Parse a diagnostic string into a `CBORValue`.
     ///
     /// - Throws: `DiagnosticError` on malformed input.
     ///
     /// Nesting deeper than `maxDepth` (default 256) throws
     /// `DiagnosticError.depthLimitExceeded`.
-    public static func read(_ text: String, maxDepth: Int = 256) throws -> Value {
+    public static func read(_ text: String, maxDepth: Int = 256) throws -> CBORValue {
         var p = DiagnosticParser(text: text, maxDepth: maxDepth)
         let v = try p.parseValue()
         p.skipWS()
@@ -169,6 +169,6 @@ public enum Diagnostic {
 }
 
 /// File-scope alias so the private `Parser` (which lives outside the
-/// `Diagnostic` enum) can name the error type without qualification.
-typealias DiagnosticError = Diagnostic.DiagnosticError
+/// `CBORDiagnostic` enum) can name the error type without qualification.
+typealias DiagnosticError = CBORDiagnostic.DiagnosticError
 

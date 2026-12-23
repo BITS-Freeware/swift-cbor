@@ -8,9 +8,9 @@ final class StreamDecoderTests: XCTestCase {
 
     /// Feed `bytes` to a stream decoder one byte at a time (the finest
     /// possible split) and return the decoded items.
-    private func streamOneByteAtATime(_ bytes: [UInt8]) throws -> [Value] {
+    private func streamOneByteAtATime(_ bytes: [UInt8]) throws -> [CBORValue] {
         var decoder = CBORStreamDecoder()
-        var out: [Value] = []
+        var out: [CBORValue] = []
         for b in bytes {
             decoder.feed([b])
             while let v = try decoder.next() {
@@ -22,9 +22,9 @@ final class StreamDecoderTests: XCTestCase {
     }
 
     /// Feed `bytes` in chunks of `size` and return the decoded items.
-    private func streamInChunks(_ bytes: [UInt8], size: Int) throws -> [Value] {
+    private func streamInChunks(_ bytes: [UInt8], size: Int) throws -> [CBORValue] {
         var decoder = CBORStreamDecoder()
-        var out: [Value] = []
+        var out: [CBORValue] = []
         var i = 0
         while i < bytes.count {
             let end = min(i + size, bytes.count)
@@ -91,7 +91,7 @@ final class StreamDecoderTests: XCTestCase {
     /// A stream of several items back to back (concatenated) decodes to each
     /// item in order, even when split mid-item.
     func testMultipleItemsBackToBack() throws {
-        let items: [Value] = [
+        let items: [CBORValue] = [
             .uint(1),
             .text("hello"),
             .map([(key: .text("a"), value: .uint(1)), (key: .text("b"), value: .falseValue)]),
@@ -142,7 +142,7 @@ final class StreamDecoderTests: XCTestCase {
 
     /// The FileHandle path decodes a file of concatenated items.
     func testDecodeItemsFromFile() throws {
-        let items: [Value] = [
+        let items: [CBORValue] = [
             .uint(7),
             .text("file"),
             .map([(key: .text("k"), value: .uint(9))]),
@@ -162,7 +162,7 @@ final class StreamDecoderTests: XCTestCase {
 
     /// The AsyncSequence path decodes items from a stream of Data chunks.
     func testDecodeItemsFromAsyncSequence() async throws {
-        let items: [Value] = [
+        let items: [CBORValue] = [
             .uint(1),
             .text("async"),
             .array([.uint(1), .uint(2)]),
@@ -180,7 +180,7 @@ final class StreamDecoderTests: XCTestCase {
             chunks.append(Data(all[i..<end]))
             i = end
         }
-        var collected: [Value] = []
+        var collected: [CBORValue] = []
         for try await value in CBORStreamDecoder.items(from: ArrayAsyncSequence(elements: chunks)) {
             collected.append(value)
         }

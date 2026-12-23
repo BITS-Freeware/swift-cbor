@@ -60,7 +60,7 @@ public struct CBORValueDecoder: Sendable {
     ///
     /// - Returns: the decoded value and the offset just past the item.
     /// - Throws: `CBORDecodingError` with the failing byte offset.
-    public func decode(_ bytes: [UInt8]) throws -> (value: Value, end: Int) {
+    public func decode(_ bytes: [UInt8]) throws -> (value: CBORValue, end: Int) {
         guard bytes.count <= limits.maxInputBytes else {
             throw CBORDecodingError(kind: .sizeLimitExceeded, offset: 0)
         }
@@ -70,14 +70,14 @@ public struct CBORValueDecoder: Sendable {
     }
 
     /// Decode a single CBOR item that is all of `bytes`.
-    func decodeOnly(_ bytes: [UInt8]) throws -> Value {
+    func decodeOnly(_ bytes: [UInt8]) throws -> CBORValue {
         let (value, end) = try decode(bytes)
         guard end == bytes.count else { throw CBORDecodingError(kind: .trailingBytes, offset: end) }
         return value
     }
 
     /// Decode a single CBOR item from `data`.
-    public func decode(_ data: Data) throws -> (value: Value, end: Int) {
+    public func decode(_ data: Data) throws -> (value: CBORValue, end: Int) {
         try decode(Array(data))
     }
 
@@ -90,7 +90,7 @@ public struct CBORValueDecoder: Sendable {
     /// refilled as more data arrives. On success `pos` is advanced just past
     /// the item. If the item is not yet complete (the buffer ends mid-item)
     /// it throws `CBORDecodingError(kind: .truncated)`.
-    public func decodeItem(_ pos: inout Int, _ bytes: [UInt8], depth: Int) throws -> Value {
+    public func decodeItem(_ pos: inout Int, _ bytes: [UInt8], depth: Int) throws -> CBORValue {
         guard pos < bytes.count else {
             throw CBORDecodingError(kind: .truncated, offset: pos)
         }
@@ -172,7 +172,7 @@ public struct CBORValueDecoder: Sendable {
 
     // MARK: - Byte string
 
-    private func readByteString(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> Value {
+    private func readByteString(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> CBORValue {
         if ai == 31 {
             var parts: [UInt8] = []
             while true {
@@ -212,7 +212,7 @@ public struct CBORValueDecoder: Sendable {
 
     // MARK: - Text string
 
-    private func readTextString(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> Value {
+    private func readTextString(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> CBORValue {
         if ai == 31 {
             var parts: [UInt8] = []
             while true {
@@ -260,12 +260,12 @@ public struct CBORValueDecoder: Sendable {
 
     // MARK: - Array
 
-    private func readArray(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8, depth: Int) throws -> Value {
+    private func readArray(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8, depth: Int) throws -> CBORValue {
         if ai == 31 {
             guard depth + 1 <= limits.maxDepth else {
                 throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
             }
-            var items: [Value] = []
+            var items: [CBORValue] = []
             while true {
                 guard pos < bytes.count else {
                     throw CBORDecodingError(kind: .truncated, offset: pos)
@@ -282,7 +282,7 @@ public struct CBORValueDecoder: Sendable {
         guard depth + 1 <= limits.maxDepth else {
             throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
         }
-        var items: [Value] = []
+        var items: [CBORValue] = []
         for _ in 0..<count {
             items.append(try decodeItem(&pos, bytes, depth: depth + 1))
         }
@@ -291,13 +291,13 @@ public struct CBORValueDecoder: Sendable {
 
     // MARK: - Map
 
-    private func readMap(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8, depth: Int) throws -> Value {
+    private func readMap(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8, depth: Int) throws -> CBORValue {
         if ai == 31 {
             guard depth + 1 <= limits.maxDepth else {
                 throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
             }
-            var entries: [(key: Value, value: Value)] = []
-            var keys: Set<Value> = []
+            var entries: [(key: CBORValue, value: CBORValue)] = []
+            var keys: Set<CBORValue> = []
             while true {
                 guard pos < bytes.count else {
                     throw CBORDecodingError(kind: .truncated, offset: pos)
@@ -314,8 +314,8 @@ public struct CBORValueDecoder: Sendable {
         guard depth + 1 <= limits.maxDepth else {
             throw CBORDecodingError(kind: .depthLimitExceeded, offset: pos)
         }
-        var entries: [(key: Value, value: Value)] = []
-        var keys: Set<Value> = []
+        var entries: [(key: CBORValue, value: CBORValue)] = []
+        var keys: Set<CBORValue> = []
         for _ in 0..<count {
             entries.append(try readEntry(&pos, bytes, depth: depth + 1, keys: &keys))
         }
@@ -324,7 +324,7 @@ public struct CBORValueDecoder: Sendable {
 
     /// Read a key and its value. `keys` holds the keys so far if equal keys
     /// are refused.
-    private func readEntry(_ pos: inout Int, _ bytes: [UInt8], depth: Int, keys: inout Set<Value>) throws -> (key: Value, value: Value) {
+    private func readEntry(_ pos: inout Int, _ bytes: [UInt8], depth: Int, keys: inout Set<CBORValue>) throws -> (key: CBORValue, value: CBORValue) {
         let start = pos
         let key = try decodeItem(&pos, bytes, depth: depth)
         if limits.rejectsDuplicateKeys, !keys.insert(key).inserted {
@@ -335,7 +335,7 @@ public struct CBORValueDecoder: Sendable {
 
     // MARK: - Simple / float / bool / null
 
-    private func readSimple(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> Value {
+    private func readSimple(_ pos: inout Int, _ bytes: [UInt8], _ ai: UInt8) throws -> CBORValue {
         switch ai {
         case 0...19:
             // Simple values 0...19 are encoded with ai 0...19 (head byte

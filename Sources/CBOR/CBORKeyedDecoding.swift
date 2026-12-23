@@ -24,27 +24,27 @@ struct SingleValueDecodingContainerImpl: SingleValueDecodingContainer {
 
 struct KeyedDecodingContainerImpl<K: CodingKey>: KeyedDecodingContainerProtocol {
     let decoder: CBORDecoder
-    private let entries: [(key: Value, value: Value)]
+    private let entries: [(key: CBORValue, value: CBORValue)]
     /// The entries by key, so that decoding a map takes linear time. The
     /// first of two entries with equal keys counts.
-    private let index: [Value: Value]
+    private let index: [CBORValue: CBORValue]
 
     var codingPath: [CodingKey] { decoder.codingPath }
 
-    init(decoder: CBORDecoder, entries: [(key: Value, value: Value)]) {
+    init(decoder: CBORDecoder, entries: [(key: CBORValue, value: CBORValue)]) {
         self.decoder = decoder
         self.entries = entries
         index = Dictionary(entries.lazy.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
     }
 
-    private func entry(_ key: some CodingKey) -> Value? {
+    private func entry(_ key: some CodingKey) -> CBORValue? {
         let byInteger = decoder.keyStrategy == .byIntegerCodingKeys
         if let value = index[key.value(byInteger: byInteger)] { return value }
         // The integer keys of a dictionary may be integers or text in the data.
         return key.isNumeral ? index[key.value(byInteger: !byInteger)] : nil
     }
 
-    private func value(_ key: some CodingKey) throws -> Value {
+    private func value(_ key: some CodingKey) throws -> CBORValue {
         guard let value = entry(key) else { throw decoder.error(.valueNotFound, key) }
         return value
     }

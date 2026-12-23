@@ -9,9 +9,9 @@ final class StreamDecoderScanTests: XCTestCase {
 
     /// Feed `chunks` and collect items; returns the items and the first error.
     private func stream(_ chunks: [[UInt8]],
-                        limits: CBORValueDecoder.Limits = .init()) -> (items: [Value], error: CBORDecodingError?) {
+                        limits: CBORValueDecoder.Limits = .init()) -> (items: [CBORValue], error: CBORDecodingError?) {
         var decoder = CBORStreamDecoder(limits: limits)
-        var items: [Value] = []
+        var items: [CBORValue] = []
         do {
             for chunk in chunks {
                 decoder.feed(chunk)
@@ -137,13 +137,13 @@ final class StreamDecoderScanTests: XCTestCase {
     }
 
     func testTricklingALargeItemIsLinear() throws {
-        let item = Value.array((0..<20_000).map { i in
+        let item = CBORValue.array((0..<20_000).map { i in
             i % 2 == 0 ? .uint(UInt64(i)) : .map([(key: .text("k"), value: .tag(1, .array([.null])))])
         })
         let bytes = try CBORValueEncoder().encode(item)
         var decoder = CBORStreamDecoder()
         let start = Date()
-        var got: [Value] = []
+        var got: [CBORValue] = []
         for b in bytes {
             decoder.feed([b])
             if let v = try decoder.next() { got.append(v) }

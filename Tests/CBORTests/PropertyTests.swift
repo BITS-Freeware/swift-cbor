@@ -40,9 +40,9 @@ final class PropertyTests: XCTestCase {
             var rng = SeededRNG(seed: seed)
             for i in 0..<perSeed {
                 let v = RandomValues.value(&rng)
-                let text = try Diagnostic.writeChecked(v)
-                let back = try Diagnostic.read(text)
-                XCTAssertEqual(Diagnostic.write(back), text, "seed \(seed) case \(i)")
+                let text = try CBORDiagnostic.writeChecked(v)
+                let back = try CBORDiagnostic.read(text)
+                XCTAssertEqual(CBORDiagnostic.write(back), text, "seed \(seed) case \(i)")
                 if !RandomValues.hasPayloadNaN(v) {
                     XCTAssertTrue(RandomValues.sameBytes(back, v), "seed \(seed) case \(i): \(text)")
                 }
@@ -60,7 +60,7 @@ final class PropertyTests: XCTestCase {
                 var bytes: [UInt8] = []
                 for it in items { bytes += try CBORValueEncoder().encode(it) }
                 var decoder = CBORStreamDecoder()
-                var got: [Value] = []
+                var got: [CBORValue] = []
                 var pos = 0
                 while pos < bytes.count {
                     let n = min(bytes.count - pos, 1 + rng.below(9))

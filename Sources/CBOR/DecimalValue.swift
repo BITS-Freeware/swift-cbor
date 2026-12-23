@@ -2,7 +2,7 @@ import Foundation
 
 /// `Decimal` as a decimal fraction (tag 4).
 enum DecimalValue {
-    static func write(_ decimal: Decimal) throws -> Value {
+    static func write(_ decimal: Decimal) throws -> CBORValue {
         guard !decimal.isNaN else { throw CBORCodableError(kind: .invalidDecimal, codingPath: []) }
         var digits = Array(decimal.significand.description.utf8)
         var exponent = decimal.exponent
@@ -17,23 +17,23 @@ enum DecimalValue {
             if UInt64(String(decoding: whole, as: UTF8.self)) != nil { (digits, exponent) = (whole, 0) }
         }
         let isNegative = decimal < 0
-        let mantissa: Value
+        let mantissa: CBORValue
         if let small = UInt64(String(decoding: digits, as: UTF8.self)) {
             mantissa = isNegative ? .negint(small - 1) : .uint(small)
         } else {
             let bytes = Magnitude.bytes(ofDigits: digits)
-            mantissa = isNegative ? Tags.bignumNegative(Magnitude.adding(-1, to: bytes)) : Tags.bignumPositive(bytes)
+            mantissa = isNegative ? CBORTags.bignumNegative(Magnitude.adding(-1, to: bytes)) : CBORTags.bignumPositive(bytes)
         }
-        return Tags.decimalFraction(mantissa, exponent)
+        return CBORTags.decimalFraction(mantissa, exponent)
     }
 
     /// The exact value of a decimal fraction or an integer, bignums included,
     /// or an error if `Decimal` cannot hold it exactly.
-    static func read(_ value: Value) throws -> Decimal {
+    static func read(_ value: CBORValue) throws -> Decimal {
         let error = CBORCodableError(kind: .invalidDecimal, codingPath: [])
         var (number, exponent) = (value, 0)
-        if case .tag(Tags.decimalFraction, _) = value {
-            guard let parts = Tags.decimalFraction(from: value) else { throw error }
+        if case .tag(CBORTags.decimalFraction, _) = value {
+            guard let parts = CBORTags.decimalFraction(from: value) else { throw error }
             (number, exponent) = (parts.numerator, parts.exponent)
         }
         let isNegative: Bool
@@ -41,8 +41,8 @@ enum DecimalValue {
         switch number {
         case .uint(let n): (isNegative, bytes) = (false, withUnsafeBytes(of: n.bigEndian, Array.init))
         case .negint(let n): (isNegative, bytes) = (true, withUnsafeBytes(of: n.bigEndian, Array.init))
-        case .tag(Tags.bignumPositive, .bytes(let n)): (isNegative, bytes) = (false, n)
-        case .tag(Tags.bignumNegative, .bytes(let n)): (isNegative, bytes) = (true, n)
+        case .tag(CBORTags.bignumPositive, .bytes(let n)): (isNegative, bytes) = (false, n)
+        case .tag(CBORTags.bignumNegative, .bytes(let n)): (isNegative, bytes) = (true, n)
         default: throw error
         }
         bytes = Array(bytes.drop { $0 == 0 })

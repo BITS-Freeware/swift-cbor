@@ -51,7 +51,7 @@ final class ConformanceTests: XCTestCase {
     func testJsonOracleMapsObjectsToMaps() throws {
         // A JSON object must map to a CBOR map (keys in order), not an array.
         let v = try ExactJSONParser.parse(#"{"a": 1, "b": [2, 3], "c": null}"#)
-        let expected = CBOR.Value.map([
+        let expected = CBORValue.map([
             (key: .text("a"), value: .uint(1)),
             (key: .text("b"), value: .array([.uint(2), .uint(3)])),
             (key: .text("c"), value: .null)

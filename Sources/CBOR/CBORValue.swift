@@ -12,7 +12,7 @@ import Foundation
 /// are equal if they are of the same kind and numerically equal, whatever
 /// their width; text is compared byte by byte; maps are equal if they have
 /// the same entries in any order.
-public enum Value: Sendable {
+public enum CBORValue: Sendable {
     /// A non-negative integer, 0 ... 2^64 - 1.
     case uint(UInt64)
     /// A negative integer, stored as the encoded magnitude `n`; the value
@@ -23,11 +23,11 @@ public enum Value: Sendable {
     /// A text string (UTF-8).
     case text(String)
     /// An array, in order.
-    case array([Value])
+    case array([CBORValue])
     /// A map. The order of the entries is kept, but does not count for equality.
-    case map([(key: Value, value: Value)])
+    case map([(key: CBORValue, value: CBORValue)])
     /// A tag.
-    indirect case tag(UInt64, Value)
+    indirect case tag(UInt64, CBORValue)
     /// A simple value (0...19, 32...255). 20...23 have a case of their own,
     /// to which `.simple(20)` to `.simple(23)` are equal.
     case simple(UInt8)

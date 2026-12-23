@@ -30,7 +30,7 @@ struct KeyedEncodingContainerImpl<K: CodingKey>: KeyedEncodingContainerProtocol 
     let encoder: CBOREncoder
     var codingPath: [CodingKey] { encoder.codingPath }
 
-    private func append(_ value: Value, _ key: K) {
+    private func append(_ value: CBORValue, _ key: K) {
         append(Node(scalar: value), key)
     }
 
@@ -81,7 +81,7 @@ struct UnkeyedEncodingContainerImpl: UnkeyedEncodingContainer {
     var codingPath: [CodingKey] { encoder.codingPath }
     var count: Int { encoder.node.array!.count }
 
-    private func append(_ value: Value) {
+    private func append(_ value: CBORValue) {
         encoder.node.array!.append(Node(scalar: value))
     }
 
