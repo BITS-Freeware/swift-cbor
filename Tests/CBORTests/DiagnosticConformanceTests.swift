@@ -8,17 +8,17 @@ import XCTest
 /// field:
 ///
 /// - **Writer**: for every vector whose `diagnostic` field is a
-///   definite-length form, decode the hex to a `Value` and assert that
-///   `Diagnostic.write` reproduces the exact `diagnostic` string. This
+///   definite-length form, decode the hex to a `CBORValue` and assert that
+///   `CBORDiagnostic.write` reproduces the exact `diagnostic` string. This
 ///   proves the writer emits the canonical RFC form.
 /// - **Reader**: for every vector with a `diagnostic` field, parse it with
-///   `Diagnostic.read` and assert that writing the result back yields the
+///   `CBORDiagnostic.read` and assert that writing the result back yields the
 ///   same string (a round-trip). This proves the reader parses every form,
 ///   including the indefinite-length `_` marker, back to a value the writer
 ///   can re-emit.
 ///
 /// The one indefinite-length vector (`5f42010243030405ff`, diagnostic
-/// `(_ h'0102', h'030405')`) is excluded from the writer test: the `Value`
+/// `(_ h'0102', h'030405')`) is excluded from the writer test: the `CBORValue`
 /// data model does not keep chunk boundaries, so the writer emits the
 /// single byte string `h'0102030405'`. It is still covered by the reader
 /// test, which proves the reader accepts the `_` form.
@@ -58,7 +58,7 @@ final class DiagnosticConformanceTests: XCTestCase {
             let bytes = VectorHarness.hexToBytes(v.hex)
             do {
                 let (value, _) = try decoder.decode(bytes)
-                let written = Diagnostic.write(value)
+                let written = CBORDiagnostic.write(value)
                 if written != v.diagnostic {
                     failures.append("\(v.hex): wrote \(written), expected \(v.diagnostic!)")
                 }
@@ -77,8 +77,8 @@ final class DiagnosticConformanceTests: XCTestCase {
         for v in vectors where v.diagnostic != nil {
             checked += 1
             do {
-                let value = try Diagnostic.read(v.diagnostic!)
-                let written = Diagnostic.write(value)
+                let value = try CBORDiagnostic.read(v.diagnostic!)
+                let written = CBORDiagnostic.write(value)
                 // The data model does not keep chunk boundaries, so the one
                 // indefinite-length byte string re-emits as one byte string.
                 let expected = (v.hex == Self.indefiniteHex)
@@ -103,22 +103,22 @@ final class DiagnosticConformanceTests: XCTestCase {
     /// is the concatenation of the chunks), and `[_ ...]` / `{_ ...}` are
     /// indefinite-length arrays and maps.
     func testReaderAcceptsIndefiniteMarker() throws {
-        let indefinite = try Diagnostic.read("(_ h'0102', h'030405')")
+        let indefinite = try CBORDiagnostic.read("(_ h'0102', h'030405')")
         XCTAssertEqual(indefinite, .bytes([0x01, 0x02, 0x03, 0x04, 0x05]))
         XCTAssertEqual(indefinite, try CBORValueDecoder().decode(VectorHarness.hexToBytes(Self.indefiniteHex)).value)
-        XCTAssertEqual(try Diagnostic.read(#"(_ "strea", "ming")"#), .text("streaming"))
-        XCTAssertEqual(try Diagnostic.read("[_ ]"), .array([]))
-        XCTAssertEqual(try Diagnostic.read("{_ }"), .map([]))
-        XCTAssertEqual(try Diagnostic.read("[_ 1, [2, 3], [_ 4, 5]]"),
+        XCTAssertEqual(try CBORDiagnostic.read(#"(_ "strea", "ming")"#), .text("streaming"))
+        XCTAssertEqual(try CBORDiagnostic.read("[_ ]"), .array([]))
+        XCTAssertEqual(try CBORDiagnostic.read("{_ }"), .map([]))
+        XCTAssertEqual(try CBORDiagnostic.read("[_ 1, [2, 3], [_ 4, 5]]"),
                        try CBORValueDecoder().decode(VectorHarness.hexToBytes("9f018202039f0405ffff")).value)
-        XCTAssertEqual(try Diagnostic.read(#"{_ "a": 1, "b": [_ ]}"#),
+        XCTAssertEqual(try CBORDiagnostic.read(#"{_ "a": 1, "b": [_ ]}"#),
                        try CBORValueDecoder().decode(VectorHarness.hexToBytes("bf61610161629fffff")).value)
-        XCTAssertEqual(try Diagnostic.read("[1, [_ 2]]"), .array([.uint(1), .array([.uint(2)])]))
+        XCTAssertEqual(try CBORDiagnostic.read("[1, [_ 2]]"), .array([.uint(1), .array([.uint(2)])]))
     }
 
     func testReaderRefusesMisplacedIndefiniteMarker() {
         for text in ["(_ h'01', \"a\")", "(_ 1)", "(_ [])", "_ 1", "[1, _ 2]", "{1: _ 2}", "(h'01')", "(_ (_ h'01'))"] {
-            XCTAssertThrowsError(try Diagnostic.read(text), text)
+            XCTAssertThrowsError(try CBORDiagnostic.read(text), text)
         }
     }
 }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Encodes a `Value` to CBOR bytes (RFC 8949).
+/// Encodes a `CBORValue` to CBOR bytes (RFC 8949).
 ///
 /// Two modes are supported:
 /// - `.preferred`: preferred serialization (RFC 8949 §4.1) — shortest integer
@@ -31,15 +31,15 @@ public struct CBORValueEncoder: Sendable {
     }
 
     /// Encode a value to CBOR bytes.
-    public func encode(_ value: Value) throws -> [UInt8] {
+    public func encode(_ value: CBORValue) throws -> [UInt8] {
         var out: [UInt8] = []
         try encodeValue(value, depth: 0, into: &out)
         return out
     }
 
-    // MARK: - Value dispatch
+    // MARK: - CBORValue dispatch
 
-    private func encodeValue(_ value: Value, depth: Int, into out: inout [UInt8]) throws {
+    private func encodeValue(_ value: CBORValue, depth: Int, into out: inout [UInt8]) throws {
         switch value {
         case .uint(let u):
             try writeHead(major: 0, n: u, into: &out)
@@ -72,7 +72,7 @@ public struct CBORValueEncoder: Sendable {
             // Sort by the encoded bytes of the keys (RFC 8949 section 4.2.1),
             // and write those bytes. Encoding a key a second time to write it
             // would double the work with every map in a key of a map.
-            var keyed: [(key: [UInt8], value: Value)] = []
+            var keyed: [(key: [UInt8], value: CBORValue)] = []
             keyed.reserveCapacity(entries.count)
             for entry in entries {
                 var key: [UInt8] = []
@@ -225,7 +225,7 @@ public struct CBORValueEncoder: Sendable {
 }
 
 
-/// Errors from encoding a `Value` to CBOR.
+/// Errors from encoding a `CBORValue` to CBOR.
 public struct CBOREncodingError: Error, Equatable, CustomStringConvertible {
     public enum Kind: Equatable, Sendable {
         /// The value nests deeper than the encoder's `maxDepth`.

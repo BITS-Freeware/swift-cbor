@@ -57,7 +57,7 @@ public struct CBORStreamDecoder: Sendable {
     /// - Throws: a `CBORDecodingError` for a genuine syntax error in the bytes
     ///   already fed (a truncated item is *not* an error here — it just means
     ///   more data is needed).
-    public mutating func next() throws -> Value? {
+    public mutating func next() throws -> CBORValue? {
         dropConsumedBytes()
         guard start < buffer.count else {
             return nil
@@ -114,11 +114,11 @@ public struct CBORStreamDecoder: Sendable {
         fromFile url: URL,
         chunkSize: Int = 65_536,
         limits: CBORValueDecoder.Limits = CBORValueDecoder.Limits()
-    ) throws -> [Value] {
+    ) throws -> [CBORValue] {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         var decoder = CBORStreamDecoder(limits: limits)
-        var out: [Value] = []
+        var out: [CBORValue] = []
         while true {
             let chunk = handle.readData(ofLength: chunkSize)
             if !chunk.isEmpty {
@@ -150,10 +150,10 @@ extension CBORStreamDecoder {
     }
 }
 
-/// An `AsyncSequence` of `Value` produced by streaming a byte `AsyncSequence`
+/// An `AsyncSequence` of `CBORValue` produced by streaming a byte `AsyncSequence`
 /// through a `CBORStreamDecoder`.
 public struct CBORAsyncItems<S: AsyncSequence>: AsyncSequence where S.Element == Data {
-    public typealias Element = Value
+    public typealias Element = CBORValue
     public typealias AsyncIterator = CBORAsyncItemsIterator<S>
     private let source: S
     private let limits: CBORValueDecoder.Limits
@@ -169,7 +169,7 @@ public struct CBORAsyncItems<S: AsyncSequence>: AsyncSequence where S.Element ==
 }
 
 public struct CBORAsyncItemsIterator<S: AsyncSequence>: AsyncIteratorProtocol where S.Element == Data {
-    public typealias Element = Value
+    public typealias Element = CBORValue
     private var iterator: S.AsyncIterator
     private var decoder: CBORStreamDecoder
 
@@ -178,7 +178,7 @@ public struct CBORAsyncItemsIterator<S: AsyncSequence>: AsyncIteratorProtocol wh
         self.decoder = CBORStreamDecoder(limits: limits)
     }
 
-    public mutating func next() async throws -> Value? {
+    public mutating func next() async throws -> CBORValue? {
         while true {
             // Return a complete item as soon as one is buffered.
             if let value = try decoder.next() {

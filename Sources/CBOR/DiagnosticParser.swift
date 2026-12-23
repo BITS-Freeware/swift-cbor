@@ -32,7 +32,7 @@ struct DiagnosticParser {
     mutating func peek() -> Unicode.Scalar? { atEnd ? nil : chars[pos] }
 
     /// Parse a value starting at the current position (after whitespace).
-    mutating func parseValue() throws -> Value {
+    mutating func parseValue() throws -> CBORValue {
         depth += 1
         defer { depth -= 1 }
         guard depth <= maxDepth else { throw DiagnosticError.depthLimitExceeded(maxDepth) }
@@ -49,7 +49,7 @@ struct DiagnosticParser {
         while let c = peek(), c == "_" || c.isASCIIDigit || c.isASCIILetter { pos += 1 }
     }
 
-    private mutating func parseItem() throws -> Value {
+    private mutating func parseItem() throws -> CBORValue {
         guard let c = peek() else { throw DiagnosticError.unexpectedEnd }
         switch c {
         case "[": return try parseArray()
@@ -64,9 +64,9 @@ struct DiagnosticParser {
         }
     }
 
-    mutating func parseArray() throws -> Value {
+    mutating func parseArray() throws -> CBORValue {
         try expect("[")
-        var items: [Value] = []
+        var items: [CBORValue] = []
         skipIndefiniteMarker()
         if peek() == "]" {
             pos += 1
@@ -89,7 +89,7 @@ struct DiagnosticParser {
     }
 
     /// After `[` or `{`, skip an optional `_` for an indefinite-length
-    /// array or map, or another indicator (RFC 8949 section 8.1). The `Value` data model does not
+    /// array or map, or another indicator (RFC 8949 section 8.1). The `CBORValue` data model does not
     /// record the length form, so the result is the same as without it.
     mutating func skipIndefiniteMarker() {
         skipWS()
@@ -102,7 +102,7 @@ struct DiagnosticParser {
     /// chunks inside `(_` ... `)`. The chunks must all be byte strings or all
     /// text strings, and the value is their concatenation (`(_ )` with no
     /// chunks is read as an empty byte string).
-    mutating func parseIndefinite() throws -> Value {
+    mutating func parseIndefinite() throws -> CBORValue {
         try expect("(")
         try expect("_")
         var bytes: [UInt8] = []
@@ -141,9 +141,9 @@ struct DiagnosticParser {
         }
     }
 
-    mutating func parseMap() throws -> Value {
+    mutating func parseMap() throws -> CBORValue {
         try expect("{")
-        var entries: [(key: Value, value: Value)] = []
+        var entries: [(key: CBORValue, value: CBORValue)] = []
         skipIndefiniteMarker()
         if peek() == "}" {
             pos += 1
@@ -169,7 +169,7 @@ struct DiagnosticParser {
         }
     }
 
-    mutating func parseText() throws -> Value {
+    mutating func parseText() throws -> CBORValue {
         try expect("\"")
         var out = ""
         while true {
@@ -239,7 +239,7 @@ struct DiagnosticParser {
 
     /// Parse a keyword or identifier-based form: `true`, `false`, `null`,
     /// `undefined`, `NaN`, `Infinity`, or `simple(N)`.
-    mutating func parseKeyword() throws -> Value {
+    mutating func parseKeyword() throws -> CBORValue {
         let start = pos
         while let c = peek(), c.isASCIILetter || c == "_" {
             pos += 1

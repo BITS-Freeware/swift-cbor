@@ -5,7 +5,7 @@ import XCTest
 /// Equality of values (RFC 8949 section 5.6.1), maps with equal keys, and
 /// the parts of the diagnostic notation that only the reader knows.
 final class EquivalenceTests: XCTestCase {
-    private func assertEqual(_ a: Value, _ b: Value, _ expected: Bool, line: UInt = #line) {
+    private func assertEqual(_ a: CBORValue, _ b: CBORValue, _ expected: Bool, line: UInt = #line) {
         XCTAssertEqual(a == b, expected, "\(a) and \(b)", line: line)
         XCTAssertEqual(b == a, expected, line: line)
         if expected { XCTAssertEqual(a.hashValue, b.hashValue, line: line) }
@@ -14,11 +14,11 @@ final class EquivalenceTests: XCTestCase {
     func testTextIsComparedByBytes() {
         assertEqual(.text("\u{E9}"), .text("e\u{301}"), false)
         assertEqual(.text("\u{E9}"), .text("\u{E9}"), true)
-        XCTAssertEqual(Set<Value>([.text("\u{E9}"), .text("e\u{301}")]).count, 2)
+        XCTAssertEqual(Set<CBORValue>([.text("\u{E9}"), .text("e\u{301}")]).count, 2)
     }
 
     func testMapsAreEqualInAnyOrder() {
-        let (one, two): (Value, Value) = (.uint(1), .uint(2))
+        let (one, two): (CBORValue, CBORValue) = (.uint(1), .uint(2))
         assertEqual(.map([(one, two), (two, one)]), .map([(two, one), (one, two)]), true)
         assertEqual(.map([(one, two), (two, one)]), .map([(one, one), (two, two)]), false)
         assertEqual(.map([(one, one), (one, one), (two, two)]), .map([(one, one), (two, two), (two, two)]), false)
@@ -38,10 +38,10 @@ final class EquivalenceTests: XCTestCase {
 
     /// The work may not double with each level.
     func testMapsInsideKeysOfMaps() throws {
-        func nested(_ last: UInt64, reversed: Bool) -> Value {
-            var value = Value.uint(last)
+        func nested(_ last: UInt64, reversed: Bool) -> CBORValue {
+            var value = CBORValue.uint(last)
             for _ in 0..<80 {
-                let entries: [(key: Value, value: Value)] = [(value, .uint(1)), (.uint(2), .uint(3))]
+                let entries: [(key: CBORValue, value: CBORValue)] = [(value, .uint(1)), (.uint(2), .uint(3))]
                 value = .map(reversed ? entries.reversed() : entries)
             }
             return value
@@ -72,26 +72,26 @@ final class EquivalenceTests: XCTestCase {
     // MARK: - Diagnostic notation
 
     func testReaderKnowsEveryBaseEncoding() throws {
-        let bytes = Value.bytes([0x12, 0x34, 0x56, 0x78])
-        for text in ["h'12345678'", "b32'CI2FM6A'", "h32'28Q5CU0'", "b64'EjRWeA'"] { XCTAssertEqual(try Diagnostic.read(text), bytes, text) }
-        XCTAssertEqual(try Diagnostic.read("b64'-_-_'"), try Diagnostic.read("b64'+/+/'"))
-        XCTAssertEqual(try Diagnostic.read("h'aBCd'"), .bytes([0xAB, 0xCD]))
+        let bytes = CBORValue.bytes([0x12, 0x34, 0x56, 0x78])
+        for text in ["h'12345678'", "b32'CI2FM6A'", "h32'28Q5CU0'", "b64'EjRWeA'"] { XCTAssertEqual(try CBORDiagnostic.read(text), bytes, text) }
+        XCTAssertEqual(try CBORDiagnostic.read("b64'-_-_'"), try CBORDiagnostic.read("b64'+/+/'"))
+        XCTAssertEqual(try CBORDiagnostic.read("h'aBCd'"), .bytes([0xAB, 0xCD]))
         for bad in ["h'1'", "b64'E'", "b64'Ej'", "b32'CI2FM6B'", "b32'C'", "b16'12'", "'a'", "b64'EjRWeA=='", "h", "b64'Ej"] {
-            XCTAssertThrowsError(try Diagnostic.read(bad), bad)
+            XCTAssertThrowsError(try CBORDiagnostic.read(bad), bad)
         }
     }
 
     func testReaderSkipsEncodingIndicators() throws {
-        XCTAssertEqual(try Diagnostic.read(#"[_1 1_0, 1.5_1, "a"_2, h'01'_3, {_0 "a": 1}, 1_1(2), [_ true]]"#),
-                       try Diagnostic.read(#"[1, 1.5, "a", h'01', {"a": 1}, 1(2), [true]]"#))
-        XCTAssertEqual(try Diagnostic.read("''_"), .bytes([]))
-        XCTAssertEqual(try Diagnostic.read(#"""_"#), .text(""))
-        XCTAssertThrowsError(try Diagnostic.read("_1"))
+        XCTAssertEqual(try CBORDiagnostic.read(#"[_1 1_0, 1.5_1, "a"_2, h'01'_3, {_0 "a": 1}, 1_1(2), [_ true]]"#),
+                       try CBORDiagnostic.read(#"[1, 1.5, "a", h'01', {"a": 1}, 1(2), [true]]"#))
+        XCTAssertEqual(try CBORDiagnostic.read("''_"), .bytes([]))
+        XCTAssertEqual(try CBORDiagnostic.read(#"""_"#), .text(""))
+        XCTAssertThrowsError(try CBORDiagnostic.read("_1"))
     }
 
     func testReaderTakesBignums() throws {
         let vectors = [("18446744073709551616", "c249010000000000000000"), ("-18446744073709551617", "c349010000000000000000"),
                        ("-18446744073709551616", "3bffffffffffffffff"), ("4722366482869645213696", "c24a01000000000000000000")]
-        for (text, hex) in vectors { XCTAssertEqual(try VectorHarness.bytesToHex(CBORValueEncoder().encode(Diagnostic.read(text))), hex, text) }
+        for (text, hex) in vectors { XCTAssertEqual(try VectorHarness.bytesToHex(CBORValueEncoder().encode(CBORDiagnostic.read(text))), hex, text) }
     }
 }

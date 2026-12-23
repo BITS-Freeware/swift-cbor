@@ -7,7 +7,7 @@ final class DecoderTests: XCTestCase {
 
     private let decoder = CBORValueDecoder()
 
-    private func decode(_ hex: String) throws -> (value: Value, end: Int) {
+    private func decode(_ hex: String) throws -> (value: CBORValue, end: Int) {
         let bytes = VectorHarness.hexToBytes(hex)
         return try decoder.decode(bytes)
     }

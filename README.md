@@ -2,7 +2,7 @@
 
 CBOR (RFC 8949) for Swift: encode and decode the full data model, deterministic
 encoding, diagnostic notation, and `Codable` support. No dependencies. Works on
-macOS (Apple Silicon), iOS, and Linux. `Value.half` uses `Float16`, which Swift
+macOS (Apple Silicon), iOS, and Linux. `CBORValue.half` uses `Float16`, which Swift
 does not provide on Intel Macs (x86_64 macOS), so the package does not build there.
 
 License: MIT.
@@ -26,17 +26,17 @@ targets: [
 
 ## The value model
 
-Everything is built on one enum, `Value`, which mirrors the CBOR data model:
+Everything is built on one enum, `CBORValue`, which mirrors the CBOR data model:
 
 ```swift
-enum Value {
+enum CBORValue {
     case uint(UInt64)          // 0 ..< 2^64
     case negint(UInt64)        // -1 ..< -2^64 (the magnitude)
     case bytes([UInt8])
     case text(String)
-    case array([Value])
-    case map([(key: Value, value: Value)])
-    case tag(UInt64, Value)
+    case array([CBORValue])
+    case map([(key: CBORValue, value: CBORValue)])
+    case tag(UInt64, CBORValue)
     case simple(UInt8)
     case falseValue, trueValue, null, undefined
     case half(Float16)
@@ -45,13 +45,13 @@ enum Value {
 }
 ```
 
-`Value` is `Equatable` and `Hashable`, as RFC 8949 §5.6.1 defines equality: a
+`CBORValue` is `Equatable` and `Hashable`, as RFC 8949 §5.6.1 defines equality: a
 half equals a double with the same number but no integer does, text is compared
 byte by byte, and the order of the entries of a map does not count.
 
 ## Encoding
 
-`CBORValueEncoder` turns a `Value` into CBOR bytes. Two modes:
+`CBORValueEncoder` turns a `CBORValue` into CBOR bytes. Two modes:
 
 - `.preferred` — the shortest, most natural encoding.
 - `.deterministic` — the canonical form from RFC 8949 §4.2, so the same value
@@ -60,7 +60,7 @@ byte by byte, and the order of the entries of a map does not count.
 ```swift
 import CBOR
 
-let value = Value.map([
+let value = CBORValue.map([
     (key: .text("name"), value: .text("alice")),
     (key: .text("age"),  value: .uint(30)),
 ])
@@ -97,11 +97,11 @@ found.
 
 ## Diagnostic notation
 
-`Diagnostic` reads and writes the human-readable notation from RFC 8949 §8.
+`CBORDiagnostic` reads and writes the human-readable notation from RFC 8949 §8.
 
 ```swift
-let text = Diagnostic.write(value)      // e.g. "123" or "h'010203'"
-let back = try Diagnostic.read(text)    // round-trips to the same Value
+let text = CBORDiagnostic.write(value)      // e.g. "123" or "h'010203'"
+let back = try CBORDiagnostic.read(text)    // round-trips to the same Value
 ```
 
 The reader also knows `b64''`, `b32''`, and `h32''`, integers of any size, and
@@ -155,17 +155,17 @@ nested containers of these.
 
 ## Common tags
 
-`Tags` provides typed helpers for the well-known tags from RFC 8949 §3.4.2:
+`CBORTags` provides typed helpers for the well-known tags from RFC 8949 §3.4.2:
 
 ```swift
-let dt = Tags.dateTime("2026-12-03T12:00:00Z")      // tag 0
-let seconds = Tags.dateTime(from: dt)               // String?
+let dt = CBORTags.dateTime("2026-12-03T12:00:00Z")      // tag 0
+let seconds = CBORTags.dateTime(from: dt)               // String?
 
-let big = Tags.bignumPositive([0x01, 0x00, 0x00])   // tag 2
-let uri = Tags.uri("https://example.com")           // tag 32
+let big = CBORTags.bignumPositive([0x01, 0x00, 0x00])   // tag 2
+let uri = CBORTags.uri("https://example.com")           // tag 32
 ```
 
-Unknown tags pass through untouched as `Value.tag(_, _)`.
+Unknown tags pass through untouched as `CBORValue.tag(_, _)`.
 
 ## Streaming
 
@@ -175,7 +175,7 @@ pull items with `next()`, and call `finish()` when the source is exhausted.
 
 ```swift
 var decoder = CBORStreamDecoder()
-var items: [Value] = []
+var items: [CBORValue] = []
 for chunk in chunks {                    // [Data]
     decoder.feed(chunk)
     while let value = try decoder.next() {

@@ -25,7 +25,7 @@ public struct CBORDecoder: Decoder {
     }
 
     /// The CBOR value at the current position.
-    let value: Value
+    let value: CBORValue
     let dateStrategy: DateDecodingStrategy
     let keyStrategy: KeyStrategy
     /// Limits applied when parsing the bytes (nesting depth, input size).
@@ -46,7 +46,7 @@ public struct CBORDecoder: Decoder {
     }
 
     /// A decoder for a value inside the one that `parent` decodes.
-    private init(parent: CBORDecoder, value: Value, codingPath: [CodingKey]) {
+    private init(parent: CBORDecoder, value: CBORValue, codingPath: [CodingKey]) {
         self.value = value
         self.dateStrategy = parent.dateStrategy
         self.keyStrategy = parent.keyStrategy
@@ -68,7 +68,7 @@ public struct CBORDecoder: Decoder {
     public func decode<T: Decodable>(_ type: T.Type, from bytes: [UInt8]) throws -> T {
         var value = try CBORValueDecoder(limits: limits).decodeOnly(bytes)
         // Tag 55799 only marks the data as CBOR.
-        while let content = Tags.selfDescribed(from: value) { value = content }
+        while let content = CBORTags.selfDescribed(from: value) { value = content }
         return try decode(type, value, nil)
     }
 
@@ -99,19 +99,19 @@ public struct CBORDecoder: Decoder {
         CBORCodableError(kind: kind, codingPath: (codingPath + (key.map { [$0] } ?? [])).map(\.stringValue))
     }
 
-    func child(_ value: Value, _ key: CodingKey?) -> CBORDecoder {
+    func child(_ value: CBORValue, _ key: CodingKey?) -> CBORDecoder {
         CBORDecoder(parent: self, value: value, codingPath: codingPath + (key.map { [$0] } ?? []))
     }
 
     /// `undefined` is no value to Swift either.
-    static func isNil(_ value: Value) -> Bool {
+    static func isNil(_ value: CBORValue) -> Bool {
         switch value {
         case .null, .undefined: return true
         default: return false
         }
     }
 
-    func bool(_ value: Value, _ key: CodingKey?) throws -> Bool {
+    func bool(_ value: CBORValue, _ key: CodingKey?) throws -> Bool {
         switch value {
         case .trueValue: return true
         case .falseValue: return false
@@ -119,24 +119,24 @@ public struct CBORDecoder: Decoder {
         }
     }
 
-    func string(_ value: Value, _ key: CodingKey?) throws -> String {
+    func string(_ value: CBORValue, _ key: CodingKey?) throws -> String {
         guard case .text(let text) = value else { throw error(.typeMismatch("String"), key) }
         return text
     }
 
-    func double(_ value: Value, _ key: CodingKey?) throws -> Double {
+    func double(_ value: CBORValue, _ key: CodingKey?) throws -> Double {
         guard let number = numberAsDouble(value) else { throw error(.typeMismatch("Double"), key) }
         return number
     }
 
-    func float(_ value: Value, _ key: CodingKey?) throws -> Float {
+    func float(_ value: CBORValue, _ key: CodingKey?) throws -> Float {
         guard let number = numberAsDouble(value), !number.isFinite || Float(number).isFinite else {
             throw error(.typeMismatch("Float"), key)
         }
         return Float(number)
     }
 
-    func integer<T: FixedWidthInteger>(_ value: Value, _ key: CodingKey?) throws -> T {
+    func integer<T: FixedWidthInteger>(_ value: CBORValue, _ key: CodingKey?) throws -> T {
         guard let number: T = CBOR.integer(from: value) else {
             throw error(.typeMismatch(String(describing: T.self)), key)
         }
@@ -145,7 +145,7 @@ public struct CBORDecoder: Decoder {
 
     /// Decode `value`, intercepting `Date`, `Data`, and `Decimal`, whose own
     /// decoding is made for JSON.
-    func decode<T: Decodable>(_ type: T.Type, _ value: Value, _ key: CodingKey?) throws -> T {
+    func decode<T: Decodable>(_ type: T.Type, _ value: CBORValue, _ key: CodingKey?) throws -> T {
         if type == Date.self {
             guard let date = date(value) else { throw error(.invalidDate, key) }
             return date as! T
@@ -161,10 +161,10 @@ public struct CBORDecoder: Decoder {
         return try T(from: child(value, key))
     }
 
-    private func date(_ value: Value) -> Date? {
+    private func date(_ value: CBORValue) -> Date? {
         switch dateStrategy {
-        case .tag0: return Tags.dateTime(from: value).flatMap(DateText.read)
-        case .tag1: return Tags.epoch(from: value).map(Date.init(timeIntervalSince1970:))
+        case .tag0: return CBORTags.dateTime(from: value).flatMap(DateText.read)
+        case .tag1: return CBORTags.epoch(from: value).map(Date.init(timeIntervalSince1970:))
         case .plain: return numberAsDouble(value).map(Date.init(timeIntervalSinceReferenceDate:))
         }
     }

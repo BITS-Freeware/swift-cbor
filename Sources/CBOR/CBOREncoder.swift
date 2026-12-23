@@ -125,15 +125,15 @@ public final class CBOREncoder: Encoder {
         }
     }
 
-    private func dateAsValue(_ date: Date, codingPath: [CodingKey]) throws -> Value {
+    private func dateAsValue(_ date: Date, codingPath: [CodingKey]) throws -> CBORValue {
         switch dateStrategy {
         case .tag0:
             guard let text = DateText.write(date) else {
                 throw CBORCodableError(kind: .invalidDate, codingPath: codingPath.map(\.stringValue))
             }
-            return .tag(Tags.dateTime, .text(text))
+            return .tag(CBORTags.dateTime, .text(text))
         case .tag1:
-            return .tag(Tags.epoch, .double(date.timeIntervalSince1970))
+            return .tag(CBORTags.epoch, .double(date.timeIntervalSince1970))
         case .plain:
             return .double(date.timeIntervalSinceReferenceDate)
         }

@@ -129,7 +129,7 @@ final class CodableRulesTests: XCTestCase {
         (dog.name, dog.tricks) = ("alice", 3)
         for strategy in [true, false] {
             let encoder = CBOREncoder(keyStrategy: strategy ? .byName : .byIntegerCodingKeys)
-            XCTAssertEqual(try Diagnostic.write(CBORValueDecoder().decode(encoder.encodeBytes(dog)).value), #"{"tricks": 3, "super": {"name": "alice"}}"#)
+            XCTAssertEqual(try CBORDiagnostic.write(CBORValueDecoder().decode(encoder.encodeBytes(dog)).value), #"{"tricks": 3, "super": {"name": "alice"}}"#)
             let back = try CBORDecoder(keyStrategy: strategy ? .byName : .byIntegerCodingKeys).decode(Dog.self, from: encoder.encodeBytes(dog))
             XCTAssertEqual([back.name, String(back.tricks)], ["alice", "3"])
         }
@@ -226,6 +226,6 @@ final class CodableRulesTests: XCTestCase {
             XCTAssertEqual(($0 as? CBORDecodingError)?.kind, .trailingBytes)
             XCTAssertEqual(($0 as? CBORDecodingError)?.offset, 1)
         }
-        XCTAssertNil(Tags.encodedCBOR(from: .tag(24, .bytes([1, 2]))))
+        XCTAssertNil(CBORTags.encodedCBOR(from: .tag(24, .bytes([1, 2]))))
     }
 }

@@ -16,8 +16,7 @@
 ## Needs the Maintainer
 
 - Release 0.2.0 (tag `v0.2.0` on a green commit). Its notes must open with the swapped decimal fractions; see the changelog.
-- Decide on renaming `Value` (generic name that collides with client types) to e.g. `CBORValue` (breaking).
-- Decide how to support Intel Macs: `Value.half(Float16)` is unavailable on x86_64 macOS (breaking to change the case).
+- Decide how to support Intel Macs: `CBORValue.half(Float16)` is unavailable on x86_64 macOS (breaking to change the case).
 - `appendix_a.json` has no upstream license file next to it, and upstream has none; decide whether that is fine.
 
 ## Log
@@ -26,3 +25,4 @@ Older entries are in `docs/LOG.md`.
 
 - 2026-12-04: verification pass — fixed tag-helper and Int.min integer traps, U+FEFF loss in text, two-byte simple values below 32, diagnostic `(_ ...)` and Unicode handling, quadratic streaming, signalling-NaN shortening; NaN now shortened in preferred mode too. Added Appendix A both-ways, deterministic-rule, property and fuzz tests (205 total).
 - 2026-12-23: second review: decimal fractions, dates, `Decimal`, super classes, map equality, duplicate keys, deterministic `Codable`, expected-encoding tags, diagnostic notation, and CI with a pinned action (232 tests).
+- 2026-12-23: `Value`, `Diagnostic`, and `Tags` renamed to `CBORValue`, `CBORDiagnostic`, and `CBORTags` (decision 0006).

@@ -8,7 +8,7 @@ final class DeterministicEncodingTests: XCTestCase {
     private let det = CBORValueEncoder(mode: .deterministic)
     private let pref = CBORValueEncoder(mode: .preferred)
 
-    private func hex(_ v: Value, _ enc: CBORValueEncoder) throws -> String {
+    private func hex(_ v: CBORValue, _ enc: CBORValueEncoder) throws -> String {
         VectorHarness.bytesToHex(try enc.encode(v))
     }
 
@@ -31,12 +31,12 @@ final class DeterministicEncodingTests: XCTestCase {
         }
         XCTAssertEqual(try hex(.bytes([UInt8](repeating: 0, count: 24)), det).prefix(4), "5818")
         XCTAssertEqual(try hex(.text(String(repeating: "a", count: 256)), det).prefix(6), "790100")
-        XCTAssertEqual(try hex(.array([Value](repeating: .null, count: 23)), det).prefix(2), "97")
-        XCTAssertEqual(try hex(.array([Value](repeating: .null, count: 24)), det).prefix(4), "9818")
+        XCTAssertEqual(try hex(.array([CBORValue](repeating: .null, count: 23)), det).prefix(2), "97")
+        XCTAssertEqual(try hex(.array([CBORValue](repeating: .null, count: 24)), det).prefix(4), "9818")
     }
 
     func testFloatsUseTheShortestFormThatKeepsTheValue() throws {
-        let cases: [(Value, String)] = [
+        let cases: [(CBORValue, String)] = [
             (.double(0.0), "f90000"), (.double(-0.0), "f98000"), (.double(1.0), "f93c00"),
             (.double(1.5), "f93e00"), (.double(65504.0), "f97bff"), (.double(65505.0), "fa477fe100"),
             (.double(5.960464477539063e-8), "f90001"), (.double(100000.0), "fa47c35000"),
@@ -100,12 +100,12 @@ final class DeterministicEncodingTests: XCTestCase {
 
     func testMapKeysAreSortedByTheirEncodedBytes() throws {
         // The example order from RFC 8949 section 4.2.1.
-        let ordered: [Value] = [.uint(10), .uint(100), .negint(0), .text("z"), .text("aa"),
+        let ordered: [CBORValue] = [.uint(10), .uint(100), .negint(0), .text("z"), .text("aa"),
                                 .array([.uint(100)]), .array([.negint(0)]), .falseValue]
         var rng = SystemIndependentShuffle(seed: 7)
         for _ in 0..<20 {
             let shuffled = rng.shuffle(ordered)
-            let v = Value.map(shuffled.map { (key: $0, value: .null) })
+            let v = CBORValue.map(shuffled.map { (key: $0, value: .null) })
             let back = try CBORValueDecoder().decode(try det.encode(v)).value
             guard case .map(let entries) = back else { return XCTFail("not a map") }
             XCTAssertEqual(entries.map(\.key), ordered)
@@ -116,7 +116,7 @@ final class DeterministicEncodingTests: XCTestCase {
             XCTAssertEqual(kept.map(\.key), shuffled)
         }
         // Nested maps are sorted too.
-        let nested = Value.array([.map([(key: .text("b"), value: .map([(key: .uint(2), value: .null),
+        let nested = CBORValue.array([.map([(key: .text("b"), value: .map([(key: .uint(2), value: .null),
                                                                           (key: .uint(1), value: .null)])),
                                         (key: .text("a"), value: .null)])])
         XCTAssertEqual(try hex(nested, det), "81a26161f66162a201f602f6")

@@ -46,11 +46,11 @@ final class EncoderTests: XCTestCase {
     func testShortestContainerLengths() throws {
         let enc = CBORValueEncoder(mode: .preferred)
         // 25-element array: length 25 < 256, so ai 24 (1-byte payload).
-        let items = (0..<25).map { Value.uint(UInt64($0)) }
+        let items = (0..<25).map { CBORValue.uint(UInt64($0)) }
         let out = try enc.encode(.array(items))
         XCTAssertEqual(Array(out.prefix(2)), [0x98, 0x19])
         // 256-element array: length 256 >= 256, so ai 25 (2-byte payload).
-        let items256 = (0..<256).map { Value.uint(UInt64($0)) }
+        let items256 = (0..<256).map { CBORValue.uint(UInt64($0)) }
         let out256 = try enc.encode(.array(items256))
         XCTAssertEqual(Array(out256.prefix(3)), [0x99, 0x01, 0x00])
         // 256-byte string: head byte 0x59 + 2-byte length 0x0100.
@@ -128,7 +128,7 @@ final class EncoderTests: XCTestCase {
         let enc = CBORValueEncoder(mode: .deterministic)
         // Keys: "b" (0x61 0x62), "a" (0x61 0x61), 1 (0x01).
         // Sorted by encoded bytes: 0x01 < 0x6161 < 0x6162.
-        let m = Value.map([
+        let m = CBORValue.map([
             (key: .text("b"), value: .uint(2)),
             (key: .text("a"), value: .uint(1)),
             (key: .uint(1), value: .uint(3))
@@ -163,7 +163,7 @@ final class EncoderTests: XCTestCase {
     func testPreferredKeepsInsertionOrder() throws {
         let enc = CBORValueEncoder(mode: .preferred)
         // Preferred mode keeps map keys in insertion order.
-        let m = Value.map([
+        let m = CBORValue.map([
             (key: .text("b"), value: .uint(2)),
             (key: .text("a"), value: .uint(1))
         ])
@@ -212,7 +212,7 @@ final class EncoderTests: XCTestCase {
     /// vector is verified to encode to its exact hex (M3 "Done when").
     func testNonOracleRoundtripVectorsEncodeToExactHex() throws {
         let enc = CBORValueEncoder(mode: .preferred)
-        let cases: [(Value, [UInt8])] = [
+        let cases: [(CBORValue, [UInt8])] = [
             // Bignums: tag 2 / tag 3 with a byte-string payload.
             (.tag(2, .bytes([0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])),
              [0xc2, 0x49, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]),
@@ -255,8 +255,8 @@ final class EncoderTests: XCTestCase {
         }
     }
 
-    /// Generate a random `Value` using the given RNG. `depth` limits nesting.
-    private func randomValue(_ rng: inout SplitMix64, depth: Int) -> Value {
+    /// Generate a random `CBORValue` using the given RNG. `depth` limits nesting.
+    private func randomValue(_ rng: inout SplitMix64, depth: Int) -> CBORValue {
         let choice = rng.next() % 14
         switch choice {
         case 0: return .uint(rng.next())
@@ -279,7 +279,7 @@ final class EncoderTests: XCTestCase {
             let len = Int(rng.next() % 5)
             if depth >= 3 { return .map([]) }
             return .map((0..<len).map { _ in
-                let key = rng.next() % 2 == 0 ? Value.uint(rng.next()) : Value.text("k\(rng.next() % 100)")
+                let key = rng.next() % 2 == 0 ? CBORValue.uint(rng.next()) : CBORValue.text("k\(rng.next() % 100)")
                 return (key: key, value: randomValue(&rng, depth: depth + 1))
             })
         case 6:

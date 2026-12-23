@@ -7,7 +7,7 @@ adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 **Data written by 0.1.0 may read back differently.** 0.1.0 wrote decimal
-fractions (`Decimal`, `Tags.decimalFraction`) and bigfloats with the exponent
+fractions (`Decimal`, `CBORTags.decimalFraction`) and bigfloats with the exponent
 and the mantissa in the wrong order. No other CBOR reader understood them, and
 this version, which follows RFC 8949, reads them with the two swapped. Write
 such data again, or swap the two elements of tags 4 and 5 when reading it.
@@ -39,20 +39,20 @@ such data again, or swap the two elements of tags 4 and 5 when reading it.
   the data has them as integers or as text.
 - A key that is encoded twice is written once, with its last value.
 - Tags 21, 22, and 23 say that byte strings become base64url, base64, and base16
-  in JSON. `Tags.expectedBytes`, `expectedText`, and `expectedArray` took them for
+  in JSON. `CBORTags.expectedBytes`, `expectedText`, and `expectedArray` took them for
   types of content; use `expectedBase64URL`, `expectedBase64`, and
   `expectedBase16` instead.
 - Text is compared byte by byte, and maps are equal in any order of their
   entries (RFC 8949 section 5.6.1). `.simple(20)` to `.simple(23)` equal
   `.falseValue`, `.trueValue`, `.null`, and `.undefined`.
-- `Diagnostic.write` writes negative zero as `-0.0`. `Diagnostic.read` reads
+- `CBORDiagnostic.write` writes negative zero as `-0.0`. `CBORDiagnostic.read` reads
   integers of any size (as bignums), `b64''`, `b32''`, and `h32''`, and skips
   encoding indicators such as `_1`. It refuses `1.`, `01`, and `1e999`.
 - `codingPath` in errors names the value that is wrong, also in arrays and
   nested containers.
 - Offsets in errors of `CBORStreamDecoder` count from the first byte fed.
 
-- `Tags.encodedCBOR(_:)` no longer writes an empty byte string (`24(h'')`) when the value cannot be encoded; the result then fails to encode with the original error. New `Tags.encodedCBORChecked(_:)` throws it directly.
+- `CBORTags.encodedCBOR(_:)` no longer writes an empty byte string (`24(h'')`) when the value cannot be encoded; the result then fails to encode with the original error. New `CBORTags.encodedCBORChecked(_:)` throws it directly.
 - Nested tags now count against `maxDepth`; 200,000 stacked tag headers used to
   overflow the stack and now throw `depthLimitExceeded`.
 - `CBORDecoder` no longer traps in `allKeys` on a negative-integer map key of
@@ -65,13 +65,13 @@ such data again, or swap the two elements of tags 4 and 5 when reading it.
 - `CBORValueEncoder.encode` throws `CBOREncodingError` for values nested deeper
   than `maxDepth` (default 256) instead of overflowing the stack; deterministic
   mode encodes map keys once instead of once per comparison.
-- `Diagnostic.read` is depth-limited (`maxDepth`, default 256). `Diagnostic.write`
-  prints `...` beyond `maxDepth`; new `Diagnostic.writeChecked` throws instead.
+- `CBORDiagnostic.read` is depth-limited (`maxDepth`, default 256). `CBORDiagnostic.write`
+  prints `...` beyond `maxDepth`; new `CBORDiagnostic.writeChecked` throws instead.
 - Both encoder modes write a NaN in the shortest form that keeps its sign and
   payload, so the default NaN is `f97e00` (RFC 8949 section 4.1; Appendix A
   lists only `f97e00` as preferred). The rule works on the bits, so a
   signalling NaN keeps its value.
-- `Tags.epoch(from:)`, `Tags.decimalFraction(from:)` and `Tags.bigfloat(from:)`
+- `CBORTags.epoch(from:)`, `CBORTags.decimalFraction(from:)` and `CBORTags.bigfloat(from:)`
   no longer trap on the negative integer -2^64, and building a decimal fraction
   or bigfloat with an `Int.min` exponent no longer traps.
 - `CBORDecoder` decodes `Int.min` and `Int64.min` (they were refused, so they
@@ -82,7 +82,7 @@ such data again, or swap the two elements of tags 4 and 5 when reading it.
 - `CBORStreamDecoder` does linear work however the input is chunked: a partial
   item is scanned incrementally instead of re-parsed on every `next()`, and
   draining a buffer of many small items no longer shifts the buffer per item.
-- `Diagnostic.read` reads `(_ chunk, ...)` as an indefinite-length byte or text
+- `CBORDiagnostic.read` reads `(_ chunk, ...)` as an indefinite-length byte or text
   string (it returned an array), accepts `[_ ]` and `{_ }`, refuses a stray `_`,
   reads its input by Unicode scalar (a combining mark after a quote or escape no
   longer breaks parsing), and accepts surrogate-pair escapes.
@@ -94,7 +94,7 @@ such data again, or swap the two elements of tags 4 and 5 when reading it.
 - `CBOREncoder(mode: .deterministic)`: the same bytes for equal values, also for
   dictionaries.
 - `CBORValueDecoder.Limits.rejectsDuplicateKeys`.
-- `Tags.mimeMessage` (tag 36).
+- `CBORTags.mimeMessage` (tag 36).
 - `CBORDecoder` skips tag 55799 (self-described CBOR) and reads `undefined` as
   nil.
 - `CBORDecoder(limits:)`; `CBORValueEncoder(maxDepth:)`; `CBOREncodingError`
@@ -103,12 +103,16 @@ such data again, or swap the two elements of tags 4 and 5 when reading it.
 
 ### Changed
 
+- **Public types have new names**: use `CBORValue` for `Value`,
+  `CBORDiagnostic` for `Diagnostic`, and `CBORTags` for `Tags`, which are
+  names that apps and other libraries have too. The old names still work,
+  with a warning.
 - `CBORDecoder` refuses bytes after the item, which it ignored, with an error of
   the kind `trailingBytes`. Use `CBORStreamDecoder` for items in a row.
 - `CBORDecodingError.Kind` has the new cases `duplicateKey` and `trailingBytes`.
 - `CBORStreamDecoder` refuses a string that is declared to be longer than
   `maxInputBytes` at once, and not when that many bytes have arrived.
-- `Diagnostic.DiagnosticError` gained a case, `depthLimitExceeded`; exhaustive
+- `CBORDiagnostic.DiagnosticError` gained a case, `depthLimitExceeded`; exhaustive
   switches over it need updating.
 - Tags now consume nesting depth, so input with more than `maxDepth` (100)
   nested tags is rejected.

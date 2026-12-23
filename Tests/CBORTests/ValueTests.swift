@@ -6,155 +6,155 @@ final class ValueTests: XCTestCase {
     // MARK: - Every major type
 
     func testUint() {
-        XCTAssertEqual(Value.uint(0), Value.uint(0))
-        XCTAssertEqual(Value.uint(1), Value.uint(1))
-        XCTAssertEqual(Value.uint(23), Value.uint(23))
-        XCTAssertEqual(Value.uint(24), Value.uint(24))
-        XCTAssertEqual(Value.uint(0xFF), Value.uint(0xFF))
-        XCTAssertEqual(Value.uint(0xFFFF), Value.uint(0xFFFF))
-        XCTAssertEqual(Value.uint(0xFFFFFFFF), Value.uint(0xFFFFFFFF))
-        XCTAssertEqual(Value.uint(UInt64.max), Value.uint(UInt64.max))
+        XCTAssertEqual(CBORValue.uint(0), CBORValue.uint(0))
+        XCTAssertEqual(CBORValue.uint(1), CBORValue.uint(1))
+        XCTAssertEqual(CBORValue.uint(23), CBORValue.uint(23))
+        XCTAssertEqual(CBORValue.uint(24), CBORValue.uint(24))
+        XCTAssertEqual(CBORValue.uint(0xFF), CBORValue.uint(0xFF))
+        XCTAssertEqual(CBORValue.uint(0xFFFF), CBORValue.uint(0xFFFF))
+        XCTAssertEqual(CBORValue.uint(0xFFFFFFFF), CBORValue.uint(0xFFFFFFFF))
+        XCTAssertEqual(CBORValue.uint(UInt64.max), CBORValue.uint(UInt64.max))
     }
 
     func testNegint() {
         // negint(n) = -(n+1)
-        XCTAssertEqual(Value.negint(0), Value.negint(0))   // -1
-        XCTAssertEqual(Value.negint(1), Value.negint(1))   // -2
-        XCTAssertEqual(Value.negint(23), Value.negint(23)) // -24
-        XCTAssertEqual(Value.negint(24), Value.negint(24)) // -25
-        XCTAssertEqual(Value.negint(0xFF), Value.negint(0xFF))
-        XCTAssertEqual(Value.negint(0xFFFF), Value.negint(0xFFFF))
-        XCTAssertEqual(Value.negint(0xFFFFFFFF), Value.negint(0xFFFFFFFF))
-        XCTAssertEqual(Value.negint(UInt64.max), Value.negint(UInt64.max)) // -(2^64)
+        XCTAssertEqual(CBORValue.negint(0), CBORValue.negint(0))   // -1
+        XCTAssertEqual(CBORValue.negint(1), CBORValue.negint(1))   // -2
+        XCTAssertEqual(CBORValue.negint(23), CBORValue.negint(23)) // -24
+        XCTAssertEqual(CBORValue.negint(24), CBORValue.negint(24)) // -25
+        XCTAssertEqual(CBORValue.negint(0xFF), CBORValue.negint(0xFF))
+        XCTAssertEqual(CBORValue.negint(0xFFFF), CBORValue.negint(0xFFFF))
+        XCTAssertEqual(CBORValue.negint(0xFFFFFFFF), CBORValue.negint(0xFFFFFFFF))
+        XCTAssertEqual(CBORValue.negint(UInt64.max), CBORValue.negint(UInt64.max)) // -(2^64)
     }
 
     func testBytes() {
-        XCTAssertEqual(Value.bytes([]), Value.bytes([]))
-        XCTAssertEqual(Value.bytes([0x01, 0x02, 0x03]), Value.bytes([0x01, 0x02, 0x03]))
-        XCTAssertNotEqual(Value.bytes([0x01]), Value.bytes([0x01, 0x02]))
-        XCTAssertNotEqual(Value.bytes([0x01, 0x02]), Value.bytes([0x02, 0x01]))
+        XCTAssertEqual(CBORValue.bytes([]), CBORValue.bytes([]))
+        XCTAssertEqual(CBORValue.bytes([0x01, 0x02, 0x03]), CBORValue.bytes([0x01, 0x02, 0x03]))
+        XCTAssertNotEqual(CBORValue.bytes([0x01]), CBORValue.bytes([0x01, 0x02]))
+        XCTAssertNotEqual(CBORValue.bytes([0x01, 0x02]), CBORValue.bytes([0x02, 0x01]))
     }
 
     func testText() {
-        XCTAssertEqual(Value.text(""), Value.text(""))
-        XCTAssertEqual(Value.text("hello"), Value.text("hello"))
-        XCTAssertNotEqual(Value.text("hello"), Value.text("world"))
-        XCTAssertNotEqual(Value.text("a"), Value.text("ab"))
+        XCTAssertEqual(CBORValue.text(""), CBORValue.text(""))
+        XCTAssertEqual(CBORValue.text("hello"), CBORValue.text("hello"))
+        XCTAssertNotEqual(CBORValue.text("hello"), CBORValue.text("world"))
+        XCTAssertNotEqual(CBORValue.text("a"), CBORValue.text("ab"))
     }
 
     func testArray() {
-        XCTAssertEqual(Value.array([]), Value.array([]))
-        XCTAssertEqual(Value.array([.uint(1), .uint(2)]), Value.array([.uint(1), .uint(2)]))
-        XCTAssertNotEqual(Value.array([.uint(1)]), Value.array([.uint(1), .uint(2)]))
-        XCTAssertNotEqual(Value.array([.uint(1), .uint(2)]), Value.array([.uint(2), .uint(1)]))
+        XCTAssertEqual(CBORValue.array([]), CBORValue.array([]))
+        XCTAssertEqual(CBORValue.array([.uint(1), .uint(2)]), CBORValue.array([.uint(1), .uint(2)]))
+        XCTAssertNotEqual(CBORValue.array([.uint(1)]), CBORValue.array([.uint(1), .uint(2)]))
+        XCTAssertNotEqual(CBORValue.array([.uint(1), .uint(2)]), CBORValue.array([.uint(2), .uint(1)]))
     }
 
     func testMap() {
-        XCTAssertEqual(Value.map([]), Value.map([]))
-        let m1 = Value.map([(key: .text("a"), value: .uint(1)), (key: .text("b"), value: .uint(2))])
-        let m2 = Value.map([(key: .text("a"), value: .uint(1)), (key: .text("b"), value: .uint(2))])
+        XCTAssertEqual(CBORValue.map([]), CBORValue.map([]))
+        let m1 = CBORValue.map([(key: .text("a"), value: .uint(1)), (key: .text("b"), value: .uint(2))])
+        let m2 = CBORValue.map([(key: .text("a"), value: .uint(1)), (key: .text("b"), value: .uint(2))])
         XCTAssertEqual(m1, m2)
-        let m3 = Value.map([(key: .text("a"), value: .uint(1)), (key: .text("b"), value: .uint(3))])
+        let m3 = CBORValue.map([(key: .text("a"), value: .uint(1)), (key: .text("b"), value: .uint(3))])
         XCTAssertNotEqual(m1, m3)
-        let m4 = Value.map([(key: .text("a"), value: .uint(1))])
+        let m4 = CBORValue.map([(key: .text("a"), value: .uint(1))])
         XCTAssertNotEqual(m1, m4)
     }
 
     func testTag() {
-        XCTAssertEqual(Value.tag(0, .text("2013-03-21T20:04:00Z")),
-                        Value.tag(0, .text("2013-03-21T20:04:00Z")))
-        XCTAssertNotEqual(Value.tag(0, .text("a")), Value.tag(1, .text("a")))
-        XCTAssertNotEqual(Value.tag(0, .text("a")), Value.tag(0, .text("b")))
+        XCTAssertEqual(CBORValue.tag(0, .text("2013-03-21T20:04:00Z")),
+                        CBORValue.tag(0, .text("2013-03-21T20:04:00Z")))
+        XCTAssertNotEqual(CBORValue.tag(0, .text("a")), CBORValue.tag(1, .text("a")))
+        XCTAssertNotEqual(CBORValue.tag(0, .text("a")), CBORValue.tag(0, .text("b")))
     }
 
     func testSimple() {
-        XCTAssertEqual(Value.simple(0), Value.simple(0))
-        XCTAssertEqual(Value.simple(21), Value.simple(21))
-        XCTAssertEqual(Value.simple(23), Value.simple(23))
-        XCTAssertEqual(Value.simple(255), Value.simple(255))
-        XCTAssertNotEqual(Value.simple(0), Value.simple(1))
+        XCTAssertEqual(CBORValue.simple(0), CBORValue.simple(0))
+        XCTAssertEqual(CBORValue.simple(21), CBORValue.simple(21))
+        XCTAssertEqual(CBORValue.simple(23), CBORValue.simple(23))
+        XCTAssertEqual(CBORValue.simple(255), CBORValue.simple(255))
+        XCTAssertNotEqual(CBORValue.simple(0), CBORValue.simple(1))
     }
 
     func testBooleans() {
-        XCTAssertEqual(Value.falseValue, Value.falseValue)
-        XCTAssertEqual(Value.trueValue, Value.trueValue)
-        XCTAssertNotEqual(Value.falseValue, Value.trueValue)
+        XCTAssertEqual(CBORValue.falseValue, CBORValue.falseValue)
+        XCTAssertEqual(CBORValue.trueValue, CBORValue.trueValue)
+        XCTAssertNotEqual(CBORValue.falseValue, CBORValue.trueValue)
     }
 
     func testNullAndUndefined() {
-        XCTAssertEqual(Value.null, Value.null)
-        XCTAssertEqual(Value.undefined, Value.undefined)
-        XCTAssertNotEqual(Value.null, Value.undefined)
+        XCTAssertEqual(CBORValue.null, CBORValue.null)
+        XCTAssertEqual(CBORValue.undefined, CBORValue.undefined)
+        XCTAssertNotEqual(CBORValue.null, CBORValue.undefined)
     }
 
     func testHalf() {
-        XCTAssertEqual(Value.half(0.5), Value.half(0.5))
-        XCTAssertEqual(Value.half(1.0), Value.half(1.0))
-        XCTAssertEqual(Value.half(-1.0), Value.half(-1.0))
-        XCTAssertNotEqual(Value.half(0.5), Value.half(1.0))
+        XCTAssertEqual(CBORValue.half(0.5), CBORValue.half(0.5))
+        XCTAssertEqual(CBORValue.half(1.0), CBORValue.half(1.0))
+        XCTAssertEqual(CBORValue.half(-1.0), CBORValue.half(-1.0))
+        XCTAssertNotEqual(CBORValue.half(0.5), CBORValue.half(1.0))
     }
 
     func testSingle() {
-        XCTAssertEqual(Value.single(0.5), Value.single(0.5))
-        XCTAssertEqual(Value.single(1.0), Value.single(1.0))
-        XCTAssertEqual(Value.single(-1.0), Value.single(-1.0))
-        XCTAssertNotEqual(Value.single(0.5), Value.single(1.0))
+        XCTAssertEqual(CBORValue.single(0.5), CBORValue.single(0.5))
+        XCTAssertEqual(CBORValue.single(1.0), CBORValue.single(1.0))
+        XCTAssertEqual(CBORValue.single(-1.0), CBORValue.single(-1.0))
+        XCTAssertNotEqual(CBORValue.single(0.5), CBORValue.single(1.0))
     }
 
     func testDouble() {
-        XCTAssertEqual(Value.double(0.5), Value.double(0.5))
-        XCTAssertEqual(Value.double(1.0), Value.double(1.0))
-        XCTAssertEqual(Value.double(-1.0), Value.double(-1.0))
-        XCTAssertNotEqual(Value.double(0.5), Value.double(1.0))
+        XCTAssertEqual(CBORValue.double(0.5), CBORValue.double(0.5))
+        XCTAssertEqual(CBORValue.double(1.0), CBORValue.double(1.0))
+        XCTAssertEqual(CBORValue.double(-1.0), CBORValue.double(-1.0))
+        XCTAssertNotEqual(CBORValue.double(0.5), CBORValue.double(1.0))
     }
 
     // MARK: - Integer edge cases
 
     func testIntegerBoundaries() {
         // 0 is the boundary between uint and negint
-        XCTAssertNotEqual(Value.uint(0), Value.negint(0)) // 0 != -1
+        XCTAssertNotEqual(CBORValue.uint(0), CBORValue.negint(0)) // 0 != -1
         // 23/24 boundary (1-byte vs 2-byte encoding)
-        XCTAssertEqual(Value.uint(23), Value.uint(23))
-        XCTAssertEqual(Value.uint(24), Value.uint(24))
-        XCTAssertNotEqual(Value.uint(23), Value.uint(24))
+        XCTAssertEqual(CBORValue.uint(23), CBORValue.uint(23))
+        XCTAssertEqual(CBORValue.uint(24), CBORValue.uint(24))
+        XCTAssertNotEqual(CBORValue.uint(23), CBORValue.uint(24))
         // -24/-25 boundary
-        XCTAssertEqual(Value.negint(23), Value.negint(23)) // -24
-        XCTAssertEqual(Value.negint(24), Value.negint(24)) // -25
-        XCTAssertNotEqual(Value.negint(23), Value.negint(24))
+        XCTAssertEqual(CBORValue.negint(23), CBORValue.negint(23)) // -24
+        XCTAssertEqual(CBORValue.negint(24), CBORValue.negint(24)) // -25
+        XCTAssertNotEqual(CBORValue.negint(23), CBORValue.negint(24))
     }
 
     func testIntegerMaxValues() {
-        XCTAssertEqual(Value.uint(UInt64.max), Value.uint(UInt64.max)) // 2^64 - 1
-        XCTAssertEqual(Value.negint(UInt64.max), Value.negint(UInt64.max)) // -(2^64)
+        XCTAssertEqual(CBORValue.uint(UInt64.max), CBORValue.uint(UInt64.max)) // 2^64 - 1
+        XCTAssertEqual(CBORValue.negint(UInt64.max), CBORValue.negint(UInt64.max)) // -(2^64)
     }
 
     // MARK: - Float edge cases
 
     func testFloatZero() {
         // -0.0 == 0.0 per RFC 8949 §5.6.1
-        XCTAssertEqual(Value.double(-0.0), Value.double(0.0))
-        XCTAssertEqual(Value.single(-0.0), Value.single(0.0))
-        XCTAssertEqual(Value.half(-0.0), Value.half(0.0))
+        XCTAssertEqual(CBORValue.double(-0.0), CBORValue.double(0.0))
+        XCTAssertEqual(CBORValue.single(-0.0), CBORValue.single(0.0))
+        XCTAssertEqual(CBORValue.half(-0.0), CBORValue.half(0.0))
         // Cross-precision zero
-        XCTAssertEqual(Value.half(0.0), Value.double(0.0))
-        XCTAssertEqual(Value.single(-0.0), Value.double(0.0))
+        XCTAssertEqual(CBORValue.half(0.0), CBORValue.double(0.0))
+        XCTAssertEqual(CBORValue.single(-0.0), CBORValue.double(0.0))
     }
 
     func testFloatInfinity() {
-        XCTAssertEqual(Value.double(.infinity), Value.double(.infinity))
-        XCTAssertEqual(Value.double(-.infinity), Value.double(-.infinity))
-        XCTAssertNotEqual(Value.double(.infinity), Value.double(-.infinity))
-        XCTAssertEqual(Value.single(.infinity), Value.single(.infinity))
-        XCTAssertEqual(Value.half(.infinity), Value.half(.infinity))
+        XCTAssertEqual(CBORValue.double(.infinity), CBORValue.double(.infinity))
+        XCTAssertEqual(CBORValue.double(-.infinity), CBORValue.double(-.infinity))
+        XCTAssertNotEqual(CBORValue.double(.infinity), CBORValue.double(-.infinity))
+        XCTAssertEqual(CBORValue.single(.infinity), CBORValue.single(.infinity))
+        XCTAssertEqual(CBORValue.half(.infinity), CBORValue.half(.infinity))
         // Cross-precision infinity
-        XCTAssertEqual(Value.half(.infinity), Value.double(.infinity))
-        XCTAssertEqual(Value.single(-.infinity), Value.double(-.infinity))
+        XCTAssertEqual(CBORValue.half(.infinity), CBORValue.double(.infinity))
+        XCTAssertEqual(CBORValue.single(-.infinity), CBORValue.double(-.infinity))
     }
 
     func testFloatNaN() {
         // Same-precision NaNs with the same significand are equal
-        let nan1 = Value.double(.nan)
-        let nan2 = Value.double(.nan)
+        let nan1 = CBORValue.double(.nan)
+        let nan2 = CBORValue.double(.nan)
         XCTAssertEqual(nan1, nan2)
         XCTAssertEqual(nan1.hashValue, nan2.hashValue)
     }
@@ -169,9 +169,9 @@ final class ValueTests: XCTestCase {
         //   single: 0x7fc00000 → payload 0x400000 → 0x400000 << 41 = 0x8000000000000000
         //   double: 0x7ff8000000000000 → payload 0x8000000000000 → 0x8000000000000 << 12 = 0x8000000000000000
         // All three zero-extend to the same 64-bit value, so they ARE equal.
-        let halfCanon = Value.half(Float16(bitPattern: 0x7e00))
-        let singleCanon = Value.single(Float32(bitPattern: 0x7fc00000))
-        let doubleCanon = Value.double(Double(bitPattern: 0x7ff8000000000000))
+        let halfCanon = CBORValue.half(Float16(bitPattern: 0x7e00))
+        let singleCanon = CBORValue.single(Float32(bitPattern: 0x7fc00000))
+        let doubleCanon = CBORValue.double(Double(bitPattern: 0x7ff8000000000000))
         XCTAssertEqual(halfCanon, singleCanon)
         XCTAssertEqual(halfCanon, doubleCanon)
         XCTAssertEqual(singleCanon, doubleCanon)
@@ -180,32 +180,32 @@ final class ValueTests: XCTestCase {
 
         // NaNs with different payloads zero-extend to different 64-bit values,
         // so they are NOT equal.
-        let halfA = Value.half(Float16(bitPattern: 0x7e01))   // payload 0x201
-        let singleB = Value.single(Float32(bitPattern: 0x7fc00001)) // payload 0x400001
-        let doubleC = Value.double(Double(bitPattern: 0x7ff8000000000001)) // payload 0x8000000000001
+        let halfA = CBORValue.half(Float16(bitPattern: 0x7e01))   // payload 0x201
+        let singleB = CBORValue.single(Float32(bitPattern: 0x7fc00001)) // payload 0x400001
+        let doubleC = CBORValue.double(Double(bitPattern: 0x7ff8000000000001)) // payload 0x8000000000001
         XCTAssertNotEqual(halfA, singleB)
         XCTAssertNotEqual(halfA, doubleC)
         XCTAssertNotEqual(singleB, doubleC)
 
         // A NaN and a non-NaN are never equal.
-        XCTAssertNotEqual(halfCanon, Value.double(1.0))
-        XCTAssertNotEqual(halfCanon, Value.double(.infinity))
+        XCTAssertNotEqual(halfCanon, CBORValue.double(1.0))
+        XCTAssertNotEqual(halfCanon, CBORValue.double(.infinity))
     }
 
     func testFloatNaNHashConsistency() {
         // Equal values must have equal hashes
-        let a = Value.double(.nan)
-        let b = Value.double(.nan)
+        let a = CBORValue.double(.nan)
+        let b = CBORValue.double(.nan)
         XCTAssertEqual(a, b)
         XCTAssertEqual(a.hashValue, b.hashValue)
 
-        let c = Value.single(.nan)
-        let d = Value.single(.nan)
+        let c = CBORValue.single(.nan)
+        let d = CBORValue.single(.nan)
         XCTAssertEqual(c, d)
         XCTAssertEqual(c.hashValue, d.hashValue)
 
-        let e = Value.half(.nan)
-        let f = Value.half(.nan)
+        let e = CBORValue.half(.nan)
+        let f = CBORValue.half(.nan)
         XCTAssertEqual(e, f)
         XCTAssertEqual(e.hashValue, f.hashValue)
     }
@@ -213,70 +213,70 @@ final class ValueTests: XCTestCase {
     func testFloatSubnormal() {
         // Smallest positive subnormal double
         let minSubnormal = Double.leastNonzeroMagnitude
-        XCTAssertEqual(Value.double(minSubnormal), Value.double(minSubnormal))
-        XCTAssertNotEqual(Value.double(minSubnormal), Value.double(0.0))
+        XCTAssertEqual(CBORValue.double(minSubnormal), CBORValue.double(minSubnormal))
+        XCTAssertNotEqual(CBORValue.double(minSubnormal), CBORValue.double(0.0))
     }
 
     func testFloatLargestFinite() {
         let max = Double.greatestFiniteMagnitude
-        XCTAssertEqual(Value.double(max), Value.double(max))
-        XCTAssertNotEqual(Value.double(max), Value.double(.infinity))
+        XCTAssertEqual(CBORValue.double(max), CBORValue.double(max))
+        XCTAssertNotEqual(CBORValue.double(max), CBORValue.double(.infinity))
     }
 
     // MARK: - Cross-type distinctness (RFC 8949 §5.6.1)
 
     func testIntegerDistinctFromFloat() {
         // "numerically equivalent integer and floating-point values are distinct"
-        XCTAssertNotEqual(Value.uint(1), Value.double(1.0))
-        XCTAssertNotEqual(Value.uint(1), Value.single(1.0))
-        XCTAssertNotEqual(Value.uint(1), Value.half(1.0))
-        XCTAssertNotEqual(Value.negint(0), Value.double(-1.0)) // -1 != -1.0
-        XCTAssertNotEqual(Value.uint(0), Value.double(0.0))
+        XCTAssertNotEqual(CBORValue.uint(1), CBORValue.double(1.0))
+        XCTAssertNotEqual(CBORValue.uint(1), CBORValue.single(1.0))
+        XCTAssertNotEqual(CBORValue.uint(1), CBORValue.half(1.0))
+        XCTAssertNotEqual(CBORValue.negint(0), CBORValue.double(-1.0)) // -1 != -1.0
+        XCTAssertNotEqual(CBORValue.uint(0), CBORValue.double(0.0))
     }
 
     func testTextDistinctFromBytes() {
         // "text strings are distinct from byte strings, even if composed of the same bytes"
-        XCTAssertNotEqual(Value.text("a"), Value.bytes([0x61]))
+        XCTAssertNotEqual(CBORValue.text("a"), CBORValue.bytes([0x61]))
     }
 
     func testSimpleDistinctFromInteger() {
         // "a simple value 2 is not equivalent to an integer 2"
-        XCTAssertNotEqual(Value.simple(2), Value.uint(2))
+        XCTAssertNotEqual(CBORValue.simple(2), CBORValue.uint(2))
     }
 
     func testArrayDistinctFromMap() {
         // "an array is never equivalent to a map"
-        XCTAssertNotEqual(Value.array([.uint(1)]), Value.map([(key: .text("a"), value: .uint(1))]))
+        XCTAssertNotEqual(CBORValue.array([.uint(1)]), CBORValue.map([(key: .text("a"), value: .uint(1))]))
     }
 
     func testTaggedDistinctFromUntagged() {
         // "A tagged value is distinct from an untagged value"
-        XCTAssertNotEqual(Value.tag(0, .uint(1)), Value.uint(1))
-        XCTAssertNotEqual(Value.tag(0, .uint(1)), Value.tag(1, .uint(1)))
+        XCTAssertNotEqual(CBORValue.tag(0, .uint(1)), CBORValue.uint(1))
+        XCTAssertNotEqual(CBORValue.tag(0, .uint(1)), CBORValue.tag(1, .uint(1)))
     }
 
     // MARK: - Cross-precision float equality
 
     func testCrossPrecisionFloatEquality() {
         // Same numeric value, different precision → equal
-        XCTAssertEqual(Value.half(1.0), Value.single(1.0))
-        XCTAssertEqual(Value.half(1.0), Value.double(1.0))
-        XCTAssertEqual(Value.single(1.0), Value.double(1.0))
-        XCTAssertEqual(Value.half(0.5), Value.double(0.5))
-        XCTAssertEqual(Value.half(-1.0), Value.double(-1.0))
+        XCTAssertEqual(CBORValue.half(1.0), CBORValue.single(1.0))
+        XCTAssertEqual(CBORValue.half(1.0), CBORValue.double(1.0))
+        XCTAssertEqual(CBORValue.single(1.0), CBORValue.double(1.0))
+        XCTAssertEqual(CBORValue.half(0.5), CBORValue.double(0.5))
+        XCTAssertEqual(CBORValue.half(-1.0), CBORValue.double(-1.0))
     }
 
     func testCrossPrecisionFloatInequality() {
         // Different numeric values → not equal regardless of precision
-        XCTAssertNotEqual(Value.half(0.5), Value.double(1.0))
-        XCTAssertNotEqual(Value.single(1.0), Value.double(2.0))
+        XCTAssertNotEqual(CBORValue.half(0.5), CBORValue.double(1.0))
+        XCTAssertNotEqual(CBORValue.single(1.0), CBORValue.double(2.0))
     }
 
     // MARK: - Hash consistency
 
     func testHashConsistency() {
         // Equal values must have equal hashes
-        let pairs: [(Value, Value)] = [
+        let pairs: [(CBORValue, CBORValue)] = [
             (.uint(0), .uint(0)),
             (.uint(42), .uint(42)),
             (.negint(0), .negint(0)),
@@ -313,9 +313,9 @@ final class ValueTests: XCTestCase {
 
     func testHashInequality() {
         // Unequal values should (almost certainly) have different hashes
-        XCTAssertNotEqual(Value.uint(0).hashValue, Value.uint(1).hashValue)
-        XCTAssertNotEqual(Value.uint(0).hashValue, Value.negint(0).hashValue)
-        XCTAssertNotEqual(Value.uint(0).hashValue, Value.double(0.0).hashValue)
-        XCTAssertNotEqual(Value.text("a").hashValue, Value.bytes([0x61]).hashValue)
+        XCTAssertNotEqual(CBORValue.uint(0).hashValue, CBORValue.uint(1).hashValue)
+        XCTAssertNotEqual(CBORValue.uint(0).hashValue, CBORValue.negint(0).hashValue)
+        XCTAssertNotEqual(CBORValue.uint(0).hashValue, CBORValue.double(0.0).hashValue)
+        XCTAssertNotEqual(CBORValue.text("a").hashValue, CBORValue.bytes([0x61]).hashValue)
     }
 }

@@ -62,7 +62,7 @@ final class HostileInputTests: XCTestCase {
 
     func testLargeMapDecodesInLinearTime() throws {
         let n = 20_000
-        var map: [(key: Value, value: Value)] = []
+        var map: [(key: CBORValue, value: CBORValue)] = []
         for i in 0..<n { map.append((.text("k\(i)"), .uint(UInt64(i)))) }
         let bytes = try CBORValueEncoder().encode(.map(map))
         let start = Date()
@@ -104,8 +104,8 @@ final class HostileInputTests: XCTestCase {
 
     // MARK: - Encoder and diagnostic depth
 
-    private func deepArray(_ depth: Int) -> Value {
-        var v = Value.uint(0)
+    private func deepArray(_ depth: Int) -> CBORValue {
+        var v = CBORValue.uint(0)
         for _ in 0..<depth { v = .array([v]) }
         return v
     }
@@ -119,24 +119,24 @@ final class HostileInputTests: XCTestCase {
     }
 
     func testEncoderThrowsOnDeepMapKeyInDeterministicMode() {
-        let v = Value.map([(key: deepArray(1000), value: .uint(1))])
+        let v = CBORValue.map([(key: deepArray(1000), value: .uint(1))])
         XCTAssertThrowsError(try CBORValueEncoder(mode: .deterministic).encode(v))
     }
 
     func testDiagnosticWriteIsDepthLimited() {
-        let text = Diagnostic.write(deepArray(1000))
+        let text = CBORDiagnostic.write(deepArray(1000))
         XCTAssertTrue(text.contains("..."))
-        XCTAssertThrowsError(try Diagnostic.writeChecked(deepArray(1000)))
-        XCTAssertEqual(try Diagnostic.writeChecked(deepArray(2)), "[[0]]")
+        XCTAssertThrowsError(try CBORDiagnostic.writeChecked(deepArray(1000)))
+        XCTAssertEqual(try CBORDiagnostic.writeChecked(deepArray(2)), "[[0]]")
     }
 
     func testDiagnosticReadIsDepthLimited() {
         let text = String(repeating: "[", count: 100_000)
-        XCTAssertThrowsError(try Diagnostic.read(text)) { error in
-            XCTAssertEqual(error as? Diagnostic.DiagnosticError, .depthLimitExceeded(256))
+        XCTAssertThrowsError(try CBORDiagnostic.read(text)) { error in
+            XCTAssertEqual(error as? CBORDiagnostic.DiagnosticError, .depthLimitExceeded(256))
         }
         let tags = String(repeating: "1(", count: 100_000)
-        XCTAssertThrowsError(try Diagnostic.read(tags))
+        XCTAssertThrowsError(try CBORDiagnostic.read(tags))
     }
 
     // MARK: - Deterministic NaN

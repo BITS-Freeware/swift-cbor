@@ -7,7 +7,7 @@ import XCTest
 /// serialization), or to a shorter canonical form when it is not.
 final class AppendixABothWaysTests: XCTestCase {
 
-    private func hasNaN(_ v: Value) -> Bool {
+    private func hasNaN(_ v: CBORValue) -> Bool {
         switch v {
         case .half(let h): return h.isNaN
         case .single(let f): return f.isNaN
@@ -32,7 +32,7 @@ final class AppendixABothWaysTests: XCTestCase {
             }
             if let diagnostic = v.diagnostic {
                 withDiagnostic += 1
-                XCTAssertEqual(value, try Diagnostic.read(diagnostic), v.hex)
+                XCTAssertEqual(value, try CBORDiagnostic.read(diagnostic), v.hex)
             }
         }
         // 57 vectors carry a JSON value the oracle can build, 22 a diagnostic
@@ -55,7 +55,7 @@ final class AppendixABothWaysTests: XCTestCase {
             if let fromJSON = v.decoded?.cborValue {
                 XCTAssertEqual(VectorHarness.bytesToHex(try CBORValueEncoder().encode(fromJSON)), v.hex)
             } else if let diagnostic = v.diagnostic {
-                XCTAssertEqual(VectorHarness.bytesToHex(try CBORValueEncoder().encode(try Diagnostic.read(diagnostic))),
+                XCTAssertEqual(VectorHarness.bytesToHex(try CBORValueEncoder().encode(try CBORDiagnostic.read(diagnostic))),
                                v.hex)
             }
         }

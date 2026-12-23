@@ -6,15 +6,15 @@ import Foundation
 /// changes so an example stops compiling or passing, this test fails.
 final class READMEExampleTests: XCTestCase {
     func testValueModelAndEquality() {
-        let a = Value.map([
+        let a = CBORValue.map([
             (key: .text("name"), value: .text("alice")),
             (key: .text("age"), value: .uint(30)),
         ])
-        let sameOrder = Value.map([
+        let sameOrder = CBORValue.map([
             (key: .text("name"), value: .text("alice")),
             (key: .text("age"), value: .uint(30)),
         ])
-        let differentOrder = Value.map([
+        let differentOrder = CBORValue.map([
             (key: .text("age"), value: .uint(30)),
             (key: .text("name"), value: .text("alice")),
         ])
@@ -24,7 +24,7 @@ final class READMEExampleTests: XCTestCase {
     }
 
     func testEncodeDeterministic() throws {
-        let value = Value.map([
+        let value = CBORValue.map([
             (key: .text("name"), value: .text("alice")),
             (key: .text("age"), value: .uint(30)),
         ])
@@ -36,7 +36,7 @@ final class READMEExampleTests: XCTestCase {
     }
 
     func testDecodeRoundTrip() throws {
-        let value = Value.array([.uint(1), .text("two"), .trueValue])
+        let value = CBORValue.array([.uint(1), .text("two"), .trueValue])
         let bytes = try CBORValueEncoder(mode: .deterministic).encode(value)
         let (decoded, end) = try CBORValueDecoder().decode(bytes)
         XCTAssertEqual(decoded, value)
@@ -44,9 +44,9 @@ final class READMEExampleTests: XCTestCase {
     }
 
     func testDiagnosticRoundTrip() throws {
-        let value = Value.map([(key: .text("k"), value: .bytes([1, 2, 3]))])
-        let text = Diagnostic.write(value)
-        let back = try Diagnostic.read(text)
+        let value = CBORValue.map([(key: .text("k"), value: .bytes([1, 2, 3]))])
+        let text = CBORDiagnostic.write(value)
+        let back = try CBORDiagnostic.read(text)
         XCTAssertEqual(back, value)
     }
 
@@ -79,23 +79,23 @@ final class READMEExampleTests: XCTestCase {
     }
 
     func testTagsHelpers() {
-        let dt = Tags.dateTime("2026-12-03T12:00:00Z")
-        XCTAssertEqual(Tags.dateTime(from: dt), "2026-12-03T12:00:00Z")
-        let big = Tags.bignumPositive([0x01, 0x00, 0x00])
-        XCTAssertEqual(Tags.bignumPositive(from: big), [0x01, 0x00, 0x00])
-        let uri = Tags.uri("https://example.com")
-        XCTAssertEqual(Tags.uri(from: uri), "https://example.com")
+        let dt = CBORTags.dateTime("2026-12-03T12:00:00Z")
+        XCTAssertEqual(CBORTags.dateTime(from: dt), "2026-12-03T12:00:00Z")
+        let big = CBORTags.bignumPositive([0x01, 0x00, 0x00])
+        XCTAssertEqual(CBORTags.bignumPositive(from: big), [0x01, 0x00, 0x00])
+        let uri = CBORTags.uri("https://example.com")
+        XCTAssertEqual(CBORTags.uri(from: uri), "https://example.com")
     }
 
     func testStreamingManual() throws {
         // Encode three items, then feed them in awkward chunks.
-        let items: [Value] = [.uint(1), .text("hello"), .array([.uint(2), .uint(3)])]
+        let items: [CBORValue] = [.uint(1), .text("hello"), .array([.uint(2), .uint(3)])]
         var all: [UInt8] = []
         for item in items {
             all.append(contentsOf: try CBORValueEncoder(mode: .deterministic).encode(item))
         }
         var decoder = CBORStreamDecoder()
-        var out: [Value] = []
+        var out: [CBORValue] = []
         // Feed one byte at a time (worst case).
         for byte in all {
             decoder.feed([byte])
@@ -123,7 +123,7 @@ final class READMEExampleTests: XCTestCase {
                 elements.isEmpty ? nil : elements.removeFirst()
             }
         }
-        let items: [Value] = [.uint(7), .text("x")]
+        let items: [CBORValue] = [.uint(7), .text("x")]
         var all: [UInt8] = []
         for item in items {
             all.append(contentsOf: try CBORValueEncoder(mode: .deterministic).encode(item))
@@ -136,7 +136,7 @@ final class READMEExampleTests: XCTestCase {
             chunks.append(Data(all[i..<end]))
             i = end
         }
-        var collected: [Value] = []
+        var collected: [CBORValue] = []
         for try await value in CBORStreamDecoder.items(from: ArrayAsyncSequence(elements: chunks)) {
             collected.append(value)
         }

@@ -5,7 +5,7 @@ import XCTest
 /// value or be refused cleanly; none may trap.
 final class IntegerBoundaryTests: XCTestCase {
 
-    private func decode(_ hex: String) throws -> Value {
+    private func decode(_ hex: String) throws -> CBORValue {
         try CBORValueDecoder().decode(VectorHarness.hexToBytes(hex)).value
     }
 
@@ -69,21 +69,21 @@ final class IntegerBoundaryTests: XCTestCase {
     // MARK: - Tag helpers
 
     func testEpochHelperHandlesMostNegativeInteger() throws {
-        XCTAssertEqual(Tags.epoch(from: try decode("c13bffffffffffffffff")), -18446744073709551616.0)
-        XCTAssertEqual(Tags.epoch(from: try decode("c13b7fffffffffffffff")), -9223372036854775808.0)
+        XCTAssertEqual(CBORTags.epoch(from: try decode("c13bffffffffffffffff")), -18446744073709551616.0)
+        XCTAssertEqual(CBORTags.epoch(from: try decode("c13b7fffffffffffffff")), -9223372036854775808.0)
     }
 
     func testDecimalFractionHelperRefusesOutOfRangeExponent() throws {
-        XCTAssertNil(Tags.decimalFraction(from: try decode("c4823bffffffffffffffff01")))
-        XCTAssertNil(Tags.decimalFraction(from: try decode("c4823b800000000000000001")))
-        XCTAssertNil(Tags.bigfloat(from: try decode("c5821bffffffffffffffff01")))
-        let r = Tags.decimalFraction(from: try decode("c4823b7fffffffffffffff01"))
+        XCTAssertNil(CBORTags.decimalFraction(from: try decode("c4823bffffffffffffffff01")))
+        XCTAssertNil(CBORTags.decimalFraction(from: try decode("c4823b800000000000000001")))
+        XCTAssertNil(CBORTags.bigfloat(from: try decode("c5821bffffffffffffffff01")))
+        let r = CBORTags.decimalFraction(from: try decode("c4823b7fffffffffffffff01"))
         XCTAssertEqual(r?.exponent, Int.min)
     }
 
     func testDecimalFractionHelperAcceptsIntMinExponent() throws {
-        let v = Tags.decimalFraction(.uint(1), Int.min)
+        let v = CBORTags.decimalFraction(.uint(1), Int.min)
         XCTAssertEqual(v, .tag(4, .array([.negint(UInt64(Int.max)), .uint(1)])))
-        XCTAssertEqual(Tags.bigfloat(from: Tags.bigfloat(.uint(3), Int.min))?.exponent, Int.min)
+        XCTAssertEqual(CBORTags.bigfloat(from: CBORTags.bigfloat(.uint(3), Int.min))?.exponent, Int.min)
     }
 }

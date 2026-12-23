@@ -14,7 +14,7 @@ let quick = CommandLine.arguments.contains("--quick")
 let count = quick ? 10_000 : 1_000_000
 
 // A small map: three string keys with mixed value types.
-let smallMap: CBOR.Value = .map([
+let smallMap: CBORValue = .map([
     (key: .text("id"), value: .uint(42)),
     (key: .text("name"), value: .text("alice")),
     (key: .text("active"), value: .trueValue),

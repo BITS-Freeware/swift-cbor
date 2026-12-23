@@ -69,8 +69,8 @@ final class FuzzTests: XCTestCase {
     }
 
     /// Decode items back to back; the error kind, if any, ends the run.
-    private func bulkItems(_ b: [UInt8]) -> ([Value], CBORDecodingError.Kind?) {
-        var items: [Value] = [], pos = 0
+    private func bulkItems(_ b: [UInt8]) -> ([CBORValue], CBORDecodingError.Kind?) {
+        var items: [CBORValue] = [], pos = 0
         while pos < b.count {
             do { items.append(try CBORValueDecoder().decodeItem(&pos, b, depth: 0)) } catch {
                 let kind = (error as? CBORDecodingError)?.kind
@@ -80,9 +80,9 @@ final class FuzzTests: XCTestCase {
         return (items, nil)
     }
 
-    private func streamItems(_ b: [UInt8], _ rng: inout SeededRNG) -> ([Value], CBORDecodingError.Kind?) {
+    private func streamItems(_ b: [UInt8], _ rng: inout SeededRNG) -> ([CBORValue], CBORDecodingError.Kind?) {
         var decoder = CBORStreamDecoder()
-        var items: [Value] = [], pos = 0
+        var items: [CBORValue] = [], pos = 0
         do {
             while pos < b.count {
                 let n = rng.chance(50) ? 1 : min(b.count - pos, 1 + rng.below(16))
@@ -110,15 +110,15 @@ final class FuzzTests: XCTestCase {
         init(from decoder: Decoder) throws { _ = try decoder.container(keyedBy: AnyKey.self).allKeys }
     }
 
-    private func exerciseLayers(_ b: [UInt8], _ v: Value) {
+    private func exerciseLayers(_ b: [UInt8], _ v: CBORValue) {
         _ = try? CBORDecoder().decode(Keys.self, from: b)
         _ = try? CBORDecoder().decode([String: Int].self, from: b)
         _ = try? CBORDecoder(keyStrategy: .byIntegerCodingKeys).decode([Int: Int64].self, from: b)
         _ = try? CBORDecoder().decode([Decimal].self, from: b)
         _ = try? CBORDecoder(dateDecodingStrategy: .tag1).decode(Date.self, from: b)
         _ = try? CBORDecoder().decode(Decimal.self, from: b)
-        _ = (Tags.epoch(from: v), Tags.decimalFraction(from: v), Tags.bigfloat(from: v),
-             Tags.encodedCBOR(from: v), Tags.dateTime(from: v))
+        _ = (CBORTags.epoch(from: v), CBORTags.decimalFraction(from: v), CBORTags.bigfloat(from: v),
+             CBORTags.encodedCBOR(from: v), CBORTags.dateTime(from: v))
     }
 
     func testMutatedInputs() throws {
@@ -141,8 +141,8 @@ final class FuzzTests: XCTestCase {
                     if mode == .preferred { XCTAssertTrue(back.map { RandomValues.sameBytes($0, v) } ?? false, label) }
                     XCTAssertEqual(try? enc.encode(back ?? .null), out, label)
                 }
-                if let text = try? Diagnostic.writeChecked(v), !RandomValues.hasPayloadNaN(v) {
-                    XCTAssertTrue((try? Diagnostic.read(text)).map { RandomValues.sameBytes($0, v) } ?? false, label)
+                if let text = try? CBORDiagnostic.writeChecked(v), !RandomValues.hasPayloadNaN(v) {
+                    XCTAssertTrue((try? CBORDiagnostic.read(text)).map { RandomValues.sameBytes($0, v) } ?? false, label)
                 }
                 exerciseLayers(Array(try CBORValueEncoder().encode(v)), v)
             }
@@ -154,7 +154,7 @@ final class FuzzTests: XCTestCase {
     func testMutatedDiagnosticText() throws {
         var texts = try VectorHarness.loadVectors().compactMap(\.diagnostic)
         var rng = SeededRNG(seed: seed &+ 1)
-        for _ in 0..<40 { texts.append(Diagnostic.write(RandomValues.value(&rng))) }
+        for _ in 0..<40 { texts.append(CBORDiagnostic.write(RandomValues.value(&rng))) }
         let pieces = ["[", "]", "{", "}", "(_ ", "_", "h'", "'", "\"", "\\u", "\\uD800", "\\uDBFF\\uDFFF",
                       "-", "1e999", "18446744073709551616", "\u{663}", "\u{301}", "\u{FEFF}", "NaN",
                       "simple(", "99999999999999999999(", String(repeating: "[", count: 300)]
@@ -169,9 +169,9 @@ final class FuzzTests: XCTestCase {
                 }
             }
             let text = String(String.UnicodeScalarView(s))
-            if let v = try? Diagnostic.read(text) {
+            if let v = try? CBORDiagnostic.read(text) {
                 _ = try? CBORValueEncoder().encode(v)
-                _ = Diagnostic.write(v)
+                _ = CBORDiagnostic.write(v)
             }
         }
     }

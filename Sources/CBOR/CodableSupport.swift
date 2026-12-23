@@ -42,21 +42,21 @@ public struct CBORCodableError: Error, Sendable, CustomStringConvertible {
 /// A value under construction while encoding. Exactly one of `scalar`, `map`,
 /// and `array` is set once encoding completes.
 final class Node {
-    var scalar: Value?
-    var map: [(key: Value, value: Node)]?
+    var scalar: CBORValue?
+    var map: [(key: CBORValue, value: Node)]?
     var array: [Node]?
 
     init() {}
-    init(scalar: Value) { self.scalar = scalar }
+    init(scalar: CBORValue) { self.scalar = scalar }
 
-    /// The finished `Value` of this node and all below it.
-    func resolve() -> Value {
+    /// The finished `CBORValue` of this node and all below it.
+    func resolve() -> CBORValue {
         if let scalar { return scalar }
         if let map {
             // A key encoded twice counts once, with its last value.
-            var entries: [(key: Value, value: Value)] = []
+            var entries: [(key: CBORValue, value: CBORValue)] = []
             entries.reserveCapacity(map.count)
-            var positions: [Value: Int] = [:]
+            var positions: [CBORValue: Int] = [:]
             positions.reserveCapacity(map.count)
             for (key, node) in map {
                 if let position = positions.updateValue(entries.count, forKey: key) {
@@ -99,7 +99,7 @@ extension CodingKey {
     var isNumeral: Bool { intValue.map { String($0) == stringValue } ?? false }
 
     /// The key of a map entry for this key.
-    func value(byInteger: Bool) -> Value {
+    func value(byInteger: Bool) -> CBORValue {
         // The key "007" of a dictionary has the `intValue` 7, but is not 7.
         guard byInteger, let intValue, isNumeral || Int(stringValue) == nil else { return .text(stringValue) }
         return integerValue(intValue)
@@ -108,13 +108,13 @@ extension CodingKey {
 
 // MARK: - Numbers
 
-func integerValue<T: BinaryInteger>(_ value: T) -> Value {
+func integerValue<T: BinaryInteger>(_ value: T) -> CBORValue {
     // The argument of a negative integer is -1 - n, which is ~n.
     value < 0 ? .negint(UInt64(truncatingIfNeeded: ~value)) : .uint(UInt64(truncatingIfNeeded: value))
 }
 
 /// A CBOR value as an integer, if it is one and fits.
-func integer<T: FixedWidthInteger>(from value: Value) -> T? {
+func integer<T: FixedWidthInteger>(from value: CBORValue) -> T? {
     switch value {
     case .uint(let n): return T(exactly: n)
     case .negint(let n):
@@ -125,7 +125,7 @@ func integer<T: FixedWidthInteger>(from value: Value) -> T? {
 }
 
 /// A CBOR number (integer or float) as a `Double`, or nil if not a number.
-func numberAsDouble(_ v: Value) -> Double? {
+func numberAsDouble(_ v: CBORValue) -> Double? {
     switch v {
     case .uint(let u):
         return Double(u)
