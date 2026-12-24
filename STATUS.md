@@ -26,3 +26,4 @@ Older entries are in `docs/LOG.md`.
 - 2026-12-23: second review: decimal fractions, dates, `Decimal`, super classes, map equality, duplicate keys, deterministic `Codable`, expected-encoding tags, diagnostic notation, and CI with a pinned action (232 tests).
 - 2026-12-23: `Value`, `Diagnostic`, and `Tags` renamed to `CBORValue`, `CBORDiagnostic`, and `CBORTags` (decision 0006).
 - 2026-12-23: version 0.2.0.
+- 2026-12-24: releases come from a workflow once CI passes on `main`.
