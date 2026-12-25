@@ -222,3 +222,7 @@ two-byte simple value below 32 not well-formed, so the decoder refuses it.
 ## Roadmap
 
 See `ROADMAP.md` for milestones and `STATUS.md` for current progress.
+
+## Web Pages
+
+- [swift-cbor on bristleconeit.com](https://bristleconeit.com/freeware/swift-cbor/): what it does, how to install it, and the release notes
